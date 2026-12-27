@@ -71,11 +71,11 @@ function erp(){
 let j=cur('erp'),t=selected.tab||0
 let labels=['화물 등록','운임 · RATE','M / H '+j.doc,'통합 EDI','청구관리','처리 이력','OTHER · 연결 조회',j.imp?'도착 정보':'BOOKING · 픽업','화물 상태 조회']
 let pages=[
-()=>'<h3>'+role(S.mode)+'　/　화물 등록</h3>'+ (j.registered?j.customer+' · '+j.client:input(j,'customer','거래처 코드')+B('거래처 조회','customerLookup()')+'<hr>')+(j.registered?table(['수량','중량','부피','과금'],[[j.qty+' CTN',j.kg+' KG',j.cbm+' CBM',j.weight+' '+j.unit]]):reference(j,'cargo')+fields(j,'cargo')+'<hr>'+B('자료저장 (F3)','reg()','action')),
+()=>'<h3>'+role(S.mode)+'　/　화물 등록</h3>'+ (j.registered?j.customer+' · '+j.client:input(j,'customer','거래처 코드')+B('거래처 조회','customerLookup()')+'<hr>')+(j.registered&&selected.edit!==j.ref?table(['수량','중량','부피','과금'],[[j.qty+' CTN',j.kg+' KG',j.cbm+' CBM',j.weight+' '+j.unit]]):reference(j,'cargo')+fields(j,'cargo')+'<hr>'+B('자료저장 (F3)','saveRecord()','action')),
 ()=>pricePage(j),()=>transport(j),
 ()=>'<h3>MANIFEST　/　모의 신고</h3>'+table(['Master','House','상태'],[[j.masterLink||'—',j.houseLink||'—',j.edi?'접수 성공':j.ready?'자료 생성 완료':'대기']])+(j.phase=='edi'?documentList(j)+fields(j,'manifest')+selectField(j,'dir','구분',['IN','OUT'])+B('자료생성','edi(false)')+' '+B('모의 전송','edi(true)','action'):'')+(j.ediLog?table(['처리 시각','전송 이력'],j.ediLog.map(x=>[x.time,x.state])):''),
 ()=>grid(j)+'<p>매출　'+(j.sale?'₩ '+num(j.sale)+'　/　차익 ₩ '+num(j.sale-j.cost):'미확정')+'</p>'+(j.phase=='bill'?billEditor(j):'')+'<hr>누적 정산 이익　₩ '+num(S.jobs.reduce((s,x)=>s+(x.phase=='done'?x.sale-x.cost:0),0)),
 ()=>j.history.map(h=>'<p>'+esc(h)+'</p>').join('')||'처리 내역 없음',()=>connect(j)+(j.phase=='release'?B('통관 진행 조회','visit(1,"'+j.ref+'")'):'')+faq(j),()=>bookingPage(j),
 ()=>table(['REF','거래처','House','EDI','정산'],S.jobs.map(x=>[B(x.ref,'selected.erp="'+x.ref+'";menuTab(6)'),x.client,x.houseLink||'—',x.edi?'접수':'대기',x.phase=='done'?'완료':'진행 중']))]
-return '<div class="split erp"><aside class="side"><b>▾ '+(j.a?'항공':'해운')+'포워딩관리</b><hr>'+[8,0,1,6,7,2,3,4,5].map(i=>B('▸　'+labels[i],'menuTab('+i+')',i==t?'sel':'')).join('')+'</aside><div class="main"><div class="refbar">'+searchCargo('erp')+j.po+'　'+j.route+'　·　'+j.goods+'</div>'+pages[t]()+'<hr><p class="muted">'+hint(j)+'</p></div></div>'
+return workbench(j,t,labels,pages[t]())
 }

@@ -1,7 +1,7 @@
 const fs=require('fs'),assert=require('assert')
 const memory={},localStorage={getItem:k=>memory[k],setItem:(k,v)=>memory[k]=v}
 const document={querySelector:s=>({}),addEventListener(){},hidden:false},setInterval=()=>{}
-eval(['engine.js','desktop.js','freight.js','office.js','sites.js','forms.js','hands.js','operations.js','apps.js'].map(p=>fs.readFileSync(p,'utf8')).join('\n').replace(/intro\(\)\s*$/,'')+'\n'+`
+eval(['engine.js','desktop.js','freight.js','office.js','sites.js','forms.js','hands.js','operations.js','apps.js','ui.js'].map(p=>fs.readFileSync(p,'utf8')).join('\n').replace(/intro\(\)\s*$/,'')+'\n'+`
 refresh=clock=toast=notify=endDay=()=>{}
 function render(){assert(apps.calendar&&apps.sheet&&apps.web&&apps.erp);for(let k of Object.keys(apps)){let html=apps[k]();assert(html.length>0);for(let m of html.matchAll(/on(?:click|input|change|keydown)="([^"]*)"/g))new Function(m[1].replaceAll('&quot;','"'))}}
 function until(t){while(t>=S.day*540){tick(540-S.min);nextDay();tick(0)}tick(t-now())}
@@ -89,5 +89,19 @@ console.log('office interactions and multiple valid routes OK')
  let z=S.jobs[0];fill(z,'cargo');z.entry.value='1';assert(!validate(z,'cargo'))
  selected={};start('AI','QA');x=cur('erp');x.phase='delivery';reply(1);assert.equal(x.windowAgreed,'afternoon');assert(roadConflict(x,{minutes:45},50))
  console.log('pricing, counteroffers, lost bids, deadline, rebooking, truck conflicts, accounts, invoices and delivery windows OK')
+}
+{
+ selected={};start('SE','사원');officeNews()
+ let m=S.mail[0],j=S.jobs[0]
+ m.star=true;assert(folderList(1).includes(m))
+ selected.mid=m.id;S.drafts={[m.id]:draftFor(m,'전체 답장')};S.drafts[m.id].i=0;save();S=load()
+ assert.equal(folderList(3).length,1);sendDraft();assert.equal(S.mail[0].cc,'수출입팀');assert(S.jobs[0].wait)
+ selected.mid=m.id;S.drafts[m.id]=draftFor(m,'전달');S.drafts[m.id].i=0;sendDraft()
+ assert(S.mail[0].extra);assert.equal(folderList(3).length,0)
+ tick(165);vote(1);assert.equal(tally()[1],2);tick(15);assert(S.chat.at(-1).body.includes(menuItems()[1]))
+ S.day=16;officeNews();officeNews();assert.equal(S.mail.filter(x=>x.ref==='HR').length,1)
+ selected.mid=S.mail[0].id;assert(!inbox().includes('관련 업무 열기'));render()
+ selected.erp=S.jobs[0].ref;selected.tab=0;erp();selected.tab=1;erp();assert(selected.work.length>=2)
+ console.log('Draft restore, CC, forwarding, lunch, payroll, workspace tabs OK')
 }
 `)

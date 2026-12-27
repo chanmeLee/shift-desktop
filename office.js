@@ -28,9 +28,17 @@ function migrate(){
 function officeEvent(e){
  if(e.office=='team')return activity(e.activity)
  if(e.office=='order'){if(active().length<capacity(S.day))addJob();return}
+ if(e.office==='pollEnd'){
+  if(S.poll?.day===S.day){
+   let winner=menuItems()[S.poll.vote??0]
+   talk('김민석 대리 · 투표 결과는 '+winner+'! 12시 10분 로비에서 만나요.'+(S.poll.vote==null?' 동률이라 첫 메뉴로 정했어요.':''),false,3)
+  }
+  return
+ }
  if(e.office=='lunch'){
-  const food=['칼국수','돈가스','김치찌개','비빔밥','쌀국수'][(S.day-1)%5]
-  talk('오늘 '+food+' 먹으러 가는데 같이 가실래요?',false,1,'lunch')
+  S.poll={day:S.day};S.events.push({t:now()+15,office:'pollEnd'})
+  talk('박지현 주임 · 오늘 점심 메뉴 골라 주세요! 정오에 마감해요.',false,3)
+  talk('수출입팀 방에서 점심 투표 중이에요. 같이 가실래요?',false,1,'lunch')
  }else if(e.office=='accounts'){
   let j=active().find(x=>x.phase=='bill'||x.phase=='invoice')
   if(j)talk(j.client+' '+j.ref+' 건, 오늘 청구 진행 상황 공유 부탁드려요.',false,2,'account',j.ref)
@@ -42,7 +50,7 @@ function officeEvent(e){
 function speak(x){return team[x.who||0]}
 function chatPanel(){
  let room=selected.room||0,j=cur('chat'),msgs=S.chat.filter(x=>(x.who||0)==room)
- return '<div class="strip">SHIFT TALK　/　사내 대화</div><div class="rooms">'+team.map((n,i)=>B(n+(S.chat.some(x=>x.unread&&x.who==i)?' ●':''),'roomOpen('+i+')',i==room?'primary':'')).join('')+'</div><div class="pad chat">'+(msgs.map(x=>'<small>'+esc(x.mine?S.name:speak(x))+'　'+x.time+'</small><div class="bubble '+(x.mine?'mine':'')+'">'+esc(x.body)+'</div>').join('')||'아직 도착한 메시지가 없어요.')+(room===0?pick('chat')+['진행 방법 질문','운임 계산 질문','서류 발송 질문'].map((t,i)=>B(t,'ask('+i+')','choice')).join(''):'')+requests(room)+'</div>'
+ return '<div class="talk"><aside class="side"><b>SHIFT TALK</b>'+contacts(room)+'</aside><div class="pad chat">'+(msgs.map(x=>'<small>'+esc(x.mine?S.name:speak(x))+'　'+x.time+'</small><div class="bubble '+(x.mine?'mine':'')+'">'+esc(x.body)+'</div>').join('')||'아직 도착한 메시지가 없어요.')+(room===0?pick('chat')+['진행 방법 질문','운임 계산 질문','서류 발송 질문'].map((t,i)=>B(t,'ask('+i+')','choice')).join(''):'')+requests(room)+(room===3?teamBox():'')+'</div></div>'
 }
 function roomOpen(i){selected.room=i;S.chat.forEach(x=>{if((x.who||0)==i)x.unread=false});S.unread=S.chat.some(x=>x.unread);draw('chat');save();clock()}
 function answerOffice(index,i,t){
@@ -77,7 +85,7 @@ function calendarPanel(){
  }
  return '<div class="pad"><h2>'+dayDate(S.day)+'　운송 일정</h2>'+(S.priority?'오늘 우선 처리　'+B(S.priority,'openRef("'+S.priority+'")')+'<hr>':'')+'진행 '+active().length+'건　/　담당 한도 '+capacity(S.day)+'건'+table(['예정 시각','REF','일정'],due.sort((a,b)=>a[0]-b[0]).map(([t,r,n])=>[stamp(t),r,n]))+table(['REF','거래처','운송','출발','도착','상태'],S.jobs.map(j=>[B(j.ref,'openRef("'+j.ref+'")'),j.client,j.kind,j.trip?dayDate(j.trip.dep):'—',j.trip?dayDate(j.trip.arr):'—',phaseLabel(j)]))+'</div>'
 }
-function openRef(ref,t=6){selected.erp=ref;selected.tab=t;launch('erp');draw('erp')}
+function openRef(ref,t=6){selected.ledger=false;selected.erp=ref;selected.tab=t;launch('erp');draw('erp')}
 function phaseLabel(j){return j.wait?'회신 대기':({lost:'수주 종료',counter:'운임 협의',expired:'재예약 필요',new:'의뢰 접수',rate:'견적 입력',quote:'견적 송부',approved:'예약 가능',docs:'수출 서류',inbound:'수입 등록',notice:'도착 통지',edi:'적하목록',transit:'운송 중',pre:'선적 안내',release:'인도 신청',delivery:'배차',empty:'반납 확인',bill:'청구 등록',invoice:'청구 송부',done:'입금 완료',delay:'일정 변경'})[j.phase]}
 
 function planTeam(){
@@ -115,6 +123,7 @@ function activity(kind){
 }
 function requests(room){
  return S.chat.map((m,i)=>{
+  if(m.prompt==='lunch'&&S.min>=180)return ''
   if(m.who!==room||!m.prompt||m.answered||m.day&&m.day!==S.day)return ''
   let choices=m.options?.map(v=>v[0])||({lunch:['네, 같이 갈게요!','오늘은 따로 먹을게요.'],check:['네, 확인하고 있어요.','확인할 자료 좀 알려주세요.'],account:['진행 상태 공유드리겠습니다.','확인 후 다시 말씀드릴게요.']})[m.prompt]
   return '<div class="request"><small>답장 대기　'+m.time+'</small><p>'+esc(m.body)+'</p>'+(m.ref?B('ERP 열기','openRef("'+m.ref+'",0)'):'')+choices.map((t,n)=>B(esc(t),'answerOffice('+i+','+n+',this.textContent)','choice')).join('')+'</div>'
