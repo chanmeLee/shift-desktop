@@ -3,7 +3,7 @@ function snapshot(j,title){
  const rows=!imp&&sale?amounts(j).map(x=>[chargeNames[x.code],x.q+' '+x.unit,x.c+' '+x.sell,num(x.total)]):[]
  const e=j.entry,manual=title.startsWith('House')||title=='Arrival Notice'
  const [sender,receiver]=parties(j)
- return {sender,receiver,typed:manual?{ship:e.shipper,cons:e.consignee,service:e.service,depart:e.depart,arrive:e.arrive,box:e.box,seal:e.sealNo,weight:e.chargeable||e.rt}:null,memo:title=='Invoice'?e.invoiceMemo:'',title,time:stamp(now()),ref,po,route,goods,client,partner,qty,kg,cbm,weight,unit,kind,a,imp,bkg,carrier,container,seal,master,house,qno,sale,rows,trip:j.trip&&{...j.trip},terms:j.entry.terms}
+ return {ci:j.inv,incoterm:j.incoterm,mark:j.marks,sender,receiver,typed:manual?{ship:e.shipper,cons:e.consignee,service:e.service,depart:e.depart,arrive:e.arrive,box:e.box,seal:e.sealNo,weight:e.chargeable||e.rt}:null,memo:title=='Invoice'?e.invoiceMemo:'',title,time:stamp(now()),ref,po,route,goods,client,partner,qty,kg,cbm,weight,unit,kind,a,imp,bkg,carrier,container,seal,master,house,qno,sale,rows,trip:j.trip&&{...j.trip},terms:j.entry.terms}
 }
 function documentList(j){return S.files.map((f,i)=>f.ref==j.ref?B('▤ '+esc(f.name),'preview('+i+')','list'):'').join('')}
 function formHTML(f){
@@ -13,6 +13,7 @@ function formHTML(f){
  let t=m.typed||{},val=(k,v)=>m.draft?t[k]||'—':t[k]||v
  let cells=[[money?'BILL TO':'SHIPPER',money?m.client:val('ship',m.sender||(m.imp?m.partner:m.client))],[money?'REFERENCE':'CONSIGNEE',money?m.qno||m.ref:val('cons',m.receiver||(m.imp?m.client:m.partner))],[m.a?'AIRPORT OF DEPARTURE':'PORT OF LOADING',m.route.split(' → ')[0]],[m.a?'AIRPORT OF DESTINATION':'PORT OF DISCHARGE',m.route.split(' → ')[1]]]
  if(m.trip)cells.push([m.a?'FLIGHT':'VESSEL / VOYAGE',val('service',m.trip.name)],['ETD → ETA',val('depart',dayDate(m.trip.dep))+' → '+val('arrive',dayDate(m.trip.arr))],['MASTER',m.master],['HOUSE',m.imp||!['Booking','Pickup'].includes(m.title)?m.house:'Pending'])
+ if(m.ci&&m.title!='Packing List')cells.push(['COMMERCIAL INVOICE',m.ci],['TERMS',m.incoterm])
  if(m.container&&m.trip)cells.push(['CONTAINER / SIZE',val('box',m.container)+' / 20GP'],['SEAL',val('seal',m.seal)])
  let html='<article class="formdoc"><small>SHIFT　 /　 '+m.kind+'　 ·　 TRAINING COPY　　 '+m.time+'</small><h2>'+name+'</h2><b>'+m.ref+'　 '+(m.bkg||m.po||'')+'</b><div class="boxes">'+cells.map(([k,v])=>'<div><small>'+k+'</small>'+esc(v)+'</div>').join('')+'</div>'
  html+=table(['Description','Pieces','Gross kg','CBM',m.a?'Chargeable kg':m.container?'Equipment':'R/T'],[[m.goods,m.qty+' CTN',m.kg,m.cbm,esc(m.container?m.weight:val('weight',m.weight))+' '+m.unit]])
@@ -22,7 +23,7 @@ function formHTML(f){
 }
 function preview(i){dialog(formHTML(S.files[i])+B('인쇄 · PDF 저장','window.print()','primary'))}
 function customerLookup(){
- dialog('<h2>거래처 조회</h2><input placeholder="업체명 또는 코드" oninput="this.nextElementSibling.querySelectorAll(&quot;button&quot;).forEach(b=>b.hidden=!b.textContent.includes(this.value.toUpperCase()))"><div>'+['대한식품','세림상사','이룸무역','하늘리빙'].map(client=>{let code=customer({client});return B(code+'　'+client,'cur("erp").entry.customer="'+code+'";save();dismiss();draw("erp")','list')}).join('')+'</div>')
+ dialog('<h2>거래처 조회</h2><input placeholder="업체명 또는 코드" oninput="this.nextElementSibling.querySelectorAll(&quot;button&quot;).forEach(b=>b.hidden=!b.textContent.includes(this.value.toUpperCase()))"><div>'+accounts.map(([client])=>{let code=customer({client});return B(code+'　'+client,'cur("erp").entry.customer="'+code+'";save();dismiss();draw("erp")','list')}).join('')+'</div>')
 }
 function ediRecord(j,state){
  ;(j.ediLog??=[]).push({time:stamp(now()),state})

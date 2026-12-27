@@ -41,11 +41,13 @@ function gateSite(j){
  }
  if(j.gate)return html+'반입 확인 완료　'+j.gate+'　'+B('서류 작성','openRef("'+j.ref+'",2)')
  if(!j.pickup)return html+B('픽업 먼저 등록','openRef("'+j.ref+'",7)')
- return html+'<p>'+dayDate(j.trip.dep)+' 반입 마감 '+(j.a?'09:30':'10:30')+'</p>'+(j.a?'실중량 '+j.kg+' kg · 부피 '+j.cbm+' CBM　'+input(j,'cw','예약 과금중량 KG'):j.container?input(j,'sealCheck','Seal No.')+input(j,'vgm','VGM KG'):'CFS 입고 내역　'+j.qty+' CTN　'+input(j,'received','대조 수량'))+B('반입 확인','verifyGate()','primary')
+ if(j.road?.end>now())return html+'<p>'+stamp(j.road.end)+' 터미널 도착 예정 · 차량 도착 후 반입 가능합니다.</p>'
+ return html+'<p>반입·서류 마감 '+stamp(cutoff(j))+'</p>'+(j.a?'실중량 '+j.kg+' kg · 부피 '+j.cbm+' CBM　'+input(j,'cw','예약 과금중량 KG'):j.container?input(j,'sealCheck','Seal No.')+input(j,'vgm','VGM KG'):'CFS 입고 내역　'+j.qty+' CTN　'+input(j,'received','대조 수량'))+B('반입 확인','verifyGate()','primary')
 }
 function verifyGate(){
  let j=cur('web'),e=j.entry
  if(j.phase!='docs'||!j.pickup||j.gate)return
+ if(j.road?.end>now()||now()>cutoff(j))return toast('도착 예정 시각과 마감을 확인하세요.')
  if(j.a&&+e.cw!=j.weight)return toast('실중량과 부피중량 중 큰 값을 kg 단위로 올림하세요.')
  if(j.container&&(e.sealCheck?.trim()!=j.seal||+e.vgm!=j.kg+2200))return toast('봉인번호와 컨테이너 자체중량 포함 총중량을 확인하세요.')
  if(!j.container&&!j.a&&+e.received!=j.qty)return toast('CFS 입고 수량과 포장명세서를 대조하세요.')

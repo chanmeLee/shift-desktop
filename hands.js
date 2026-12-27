@@ -1,13 +1,13 @@
 // A work sheet always belongs to one REF. Issued forms retain a separate copy.
 function parties(j){
- const overseas=['Coast Market Ltd','Naniwa Trading','Oakline Imports','Elbe Haus GmbH'][(Number(j.ref.slice(-5))-1)%4]||j.partner
+ const overseas=j.overseas||['Coast Market Ltd','Naniwa Trading','Oakline Imports','Elbe Haus GmbH'][(Number(j.ref.slice(-5))-1)%4]||j.partner
  return j.imp?[overseas,j.client]:[j.client,overseas]
 }
 function rules(j,step){
  const [from,to]=j.route.split(' → '),[ship,cons]=parties(j)
  switch(step){
- case 'cargo':return [['order','PO No.',j.po],['description','품명',j.goods],['origin',j.a?'출발 공항':'선적항',from],['destination',j.a?'도착 공항':'양하항',to],['qty','수량 CTN',j.qty],['kg','총중량 KG',j.kg],['cbm','부피 CBM',j.cbm]]
- case 'house':return [['shipper','Shipper',ship],['consignee','Consignee',cons],['service',j.a?'Flight No.':'Vessel / Voyage',j.trip.name],['depart','ETD 월/일',dayDate(j.trip.dep).slice(0,5)],['arrive','ETA 월/일',dayDate(j.trip.arr).slice(0,5)],...(j.a?[['chargeable','Chargeable KG',j.weight]]:j.container?[['box','Container No.',j.container],['sealNo','Seal No.',j.seal]]:[['rt','Revenue ton',j.weight]])]
+ case 'cargo':return [...(j.inv?[['ci','상업송장 번호',j.inv],['trade','Incoterms',j.incoterm],['value','물품 총액 USD',j.pieces*j.unitPrice]]:[]),['order','PO No.',j.po],['description','품명',j.goods],['origin',j.a?'출발 공항':'선적항',from],['destination',j.a?'도착 공항':'양하항',to],['qty','수량 CTN',j.qty],['kg','총중량 KG',j.kg],['cbm','부피 CBM',j.cbm]]
+ case 'house':return [...(j.inv?[['mark','Marks & Nos.',j.marks]]:[]),['shipper','Shipper',ship],['consignee','Consignee',cons],['service',j.a?'Flight No.':'Vessel / Voyage',j.trip.name],['depart','ETD 월/일',dayDate(j.trip.dep).slice(0,5)],['arrive','ETA 월/일',dayDate(j.trip.arr).slice(0,5)],...(j.a?[['chargeable','Chargeable KG',j.weight]]:j.container?[['box','Container No.',j.container],['sealNo','Seal No.',j.seal]]:[['rt','Revenue ton',j.weight]])]
  case 'manifest':return [['ediHouse','House No.',j.house],['ediCount','신고 수량 CTN',j.qty],['ediMass','신고 중량 KG',j.kg]]
  case 'billing':return [['payer','청구처 코드',customer(j)],['invoiceRef','정산 대상 House',j.house],['amount','청구 총액 KRW',j.sale]]
  }
@@ -37,13 +37,14 @@ function fields(j,step){
  return '<div class="manual" data-work="'+step+'">'+rules(j,step).map(([k,l])=>input(j,k,l).replace('oninput="','maxlength="100" oninput="this.parentNode.classList.remove(&quot;incorrect&quot;);')).join('')+'</div>'
 }
 function reference(j,stage){
+ if(j.inv)return sources(j)
  let source=S.mail.find(m=>!m.sent&&m.ref==j.ref&&m.attachment?.name.startsWith(j.imp?'Pre-alert':stage=='cargo'?'Packing List':'Booking'))?.attachment
  let [ship,cons]=parties(j)
  let content=source?.body||[j.ref,j.route,j.goods,j.qty+' CTN',j.kg+' kg',j.cbm+' CBM',j.trip?details(j):''].join(' · ')
  return '<div class="source"><b>참조　'+esc(source?.name||'화물 원장')+'</b><p>'+esc(content)+'</p>PO　'+j.po+'<br>Shipper　'+esc(ship)+'　 /　Consignee　'+esc(cons)+(stage=='house'?'<br>과금 기준　'+j.weight+' '+j.unit:'')+'</div>'
 }
 function houseEditor(j){
- return reference(j,'house')+'<h3>'+ (j.imp?'도착 안내서 작성':'House '+j.doc+' 작성')+'</h3>'+input(j,'house','H'+j.doc+' No.')+'<small>'+(j.imp?'Pre-alert 번호와 대조':'직접 부여 또는 비워 두면 자동 채번')+'</small>'+fields(j,'house')+'<div class="manual">'+input(j,'mark','Marks & Nos. (선택)')+input(j,'handling',j.a?'Handling Info (선택)':'운송 요청사항 (선택)')+input(j,'remark','서류 비고 (선택)')+'</div><p>입력 중 자동 저장 · 원본과 다른 항목은 발행 시 표시됩니다.</p>'+B('초안 미리보기','draftHouse()')+' '+B(j.imp?'House 등록 및 A/N 발행':'House 발행','documentJob()','action')
+ return reference(j,'house')+'<h3>'+ (j.imp?'도착 안내서 작성':'House '+j.doc+' 작성')+'</h3>'+input(j,'house','H'+j.doc+' No.')+'<small>'+(j.imp?'Pre-alert 번호와 대조':'직접 부여 또는 비워 두면 자동 채번')+'</small>'+fields(j,'house')+'<div class="manual">'+(j.inv?'':input(j,'mark','Marks & Nos. (선택)'))+input(j,'handling',j.a?'Handling Info (선택)':'운송 요청사항 (선택)')+input(j,'remark','서류 비고 (선택)')+'</div><p>입력 중 자동 저장 · 원본과 다른 항목은 발행 시 표시됩니다.</p>'+B('초안 미리보기','draftHouse()')+' '+B(j.imp?'House 등록 및 A/N 발행':'House 발행','documentJob()','action')
 }
 function draftHouse(){
  let j=cur('erp'),e=j.entry,f=file(j,j.imp?'Arrival Notice':'House '+j.doc.replace('/',''),draftNotes(e))
@@ -58,29 +59,22 @@ function billEditor(j){
 function trips(j){
  const names=j.a?['SK 701','SK 813','LN 204','AV 906','KEF 312','AV 118']:['BLUE WAVE 017E','NOVA BAY 023E','MIRA SUN 089E','COVE STAR 032E','ORBIT 014E','RIVER SKY 067E']
  return names.map((name,i)=>{
-  let dep=S.day+[1,2,1,2,1,3][i],arr=dep+(j.a?1:5)+[0,0,0,-1,0,1][i]
-  return {name,dep,arr,minute:[155,215,360,285,435,240][i],space:(j.a?[125,350,200,220,80,400]:j.container?[2,4,1,3,0,6]:[10,15,12,14,4,25])[i],delta:[0,-12000,14000,8000,-8000,-26000][i]}
+  let dep=S.day+[1,2,1,2,1,3][i],arr=dep+transitDays(j)+[0,0,0,-1,0,1][i]
+  return {name,dep,arr,minute:[250,215,360,285,435,240][i],space:(j.a?[125,350,300,320,80,400]:j.container?[2,4,1,3,0,6]:[10,15,16,14,4,25])[i],delta:[0,-12000,14000,8000,-8000,-26000][i]}
  })
 }
-function dueDay(j){return Math.max(j.deadline||0,S.day+(j.a?2:6)+(j.deadline?0:1))}
-function unavailable(j,s){return s.space<j.weight?'공간 부족':s.arr>dueDay(j)?'납기 초과':''}
+function dueDay(j){return j.deadline??(j.created+transitDays(j)+2)}
+function unavailable(j,s){return routeProblem(j,s)}
 function tripTime(s){return s.minute==null?'': ' '+pad(9+Math.floor(s.minute/60))+':'+pad(s.minute%60)}
 function schedules(j){
  const due=dueDay(j)
- return '<h3>'+j.route+'　 /　 '+j.weight+' '+j.unit+'</h3><p>'+(j.deadline&&due>j.deadline?'기존 마감 경과 · 가장 빠른 대체 일정 기준':'도착 희망일')+'　'+dayDate(due)+'까지　·　'+(j.sale?'배차비 차감 전 예상 이익':'견적 승인 후 예약 가능')+'</p>'+table(['편명','출발','도착','잔여 '+j.unit,'매입 ₩','이익 ₩','예약'],trips(j).map((s,i)=>[s.name,dayDate(s.dep)+tripTime(s),dayDate(s.arr),s.space,num(j.cost+s.delta),j.sale?num(j.sale-j.cost-s.delta):'—',unavailable(j,s)||(j.phase=='approved'&&!j.wait?B('예약','book('+i+')','primary'):'승인 대기')]))
+ return '<h3>'+j.route+'　 /　 '+j.weight+' '+j.unit+'</h3><p>'+'도착 희망일'+'　'+dayDate(due)+'까지　·　'+(j.sale?'최소 배차비 반영 예상 이익':'견적 승인 후 예약 가능')+'</p>'+table(['편명','출발','도착','마감','잔여 '+j.unit,'매입 ₩','이익 ₩','예약'],trips(j).map((s,i)=>[s.name,dayDate(s.dep)+tripTime(s),dayDate(s.arr),stamp(cutoff(j,s)),+remaining(j,s).toFixed(2),num(j.cost+s.delta),j.sale?num(j.sale-j.cost-s.delta-(j.road?0:minimumRoad(j))):'—',unavailable(j,s)||(j.phase=='approved'&&!j.wait?B('예약','book('+i+')','primary'):'승인 대기')]))+(dealAction(j)?'<p>화주에게 납기 변경 승인을 요청하세요.</p>'+B('관련 메일','mailFor("'+j.ref+'")'):'')
 }
 const fleet=[['1톤 탑차',1000,5,48000],['2.5톤 윙바디',2500,12,72000],['5톤 윙바디',5000,26,105000],['20GP 트레일러',24000,32,158000]]
 const vendors=[['세림운송',60,8000],['한빛물류',90,0],['우리특송',45,15000]]
 function stops(j){
  let hub=j.a?'인천공항 화물터미널':j.container?'부산 CY':'부산 CFS',store=j.client+' 물류센터'
  return j.imp?[hub,store]:[store,hub]
-}
-function slots(j){
- if(j.imp)return ['즉시','30분 후','60분 후','120분 후']
- let day=j.trip.dep
- let options=[dayDate(day)+' 07:00',dayDate(day)+' 08:00']
- if(day-1>S.day||day-1==S.day&&S.min<300)options.unshift(dayDate(day-1)+' 14:00')
- return options
 }
 function roadField(j,k,label,options){
  return '<label>'+label+'<select onchange="job(&quot;'+j.ref+'&quot;).entry[&quot;'+k+'&quot;]=this.value;save();roadTotal(&quot;'+j.ref+'&quot;);syncRoad(this)"><option value="">선택</option>'+options.map(x=>'<option '+(x===j.entry[k]?'selected':'')+'>'+esc(x)+'</option>').join('')+'</select></label>'
@@ -95,7 +89,8 @@ function roadPlan(j){
 }
 function roadSummary(j){
  let p=roadPlan(j)
- return typeof p=='string'?p:'배차비 ₩ '+num(p.amount)+'　·　운행 '+p.minutes+'분　·　배차 반영 후 이익 ₩ '+num(j.sale-j.cost-p.amount)
+ let t=truckSlots(j)[slots(j).indexOf(p.slot)]
+ return typeof p=='string'?p:roadConflict(j,p,t)||'도착 '+stamp(t+p.minutes)+' · '+'배차비 ₩ '+num(p.amount)+'　·　운행 '+p.minutes+'분　·　배차 반영 후 이익 ₩ '+num(j.sale-j.cost-p.amount)
 }
 function syncRoad(el){
  const area=el.closest('.win')
@@ -104,12 +99,12 @@ function syncRoad(el){
 }
 function roadTotal(ref){document.querySelectorAll('[data-total="'+ref+'"]').forEach(el=>el.textContent=roadSummary(job(ref)))}
 function roadSite(j){
- if(j.road)return '<h3>'+j.road.id+'　'+(j.imp?(j.phase=='delivery'?'배차 접수':'배송 완료'):'픽업 배정')+'</h3><div class="paper">'+esc(j.road.text)+'</div>'+(j.phase=='empty'?B('공컨테이너 반납','visit(4)'):!j.imp?B('터미널 열기','visit(4,"'+j.ref+'")'):'')
+ if(j.road)return '<h3>'+j.road.id+'　'+roadStatus(j)+'</h3><div class="paper">'+esc(j.road.text)+'</div>'+(j.phase=='empty'?B('공컨테이너 반납','visit(4)'):!j.imp?B('터미널 열기','visit(4,"'+j.ref+'")'):'')
  if(j.pickup)return esc(j.pickup.id+' · '+j.pickup.vendor+' · '+j.pickup.slot)
  if(j.truck)return '배송 배차 완료'
  if(j.wait||(j.imp?j.phase!='delivery':!j.bkg||j.phase!='docs'))return j.imp?'인도 승인 후 배차할 수 있습니다.':'부킹 확정 후 배차할 수 있습니다.'
  const [from,to]=stops(j)
- return '<h3>'+(j.imp?'수입 배송':'수출 픽업')+' 배차 요청서</h3><div class="source">'+from+' → '+to+'　 /　'+j.kg+' kg　'+j.cbm+' CBM'+(j.container?'　'+j.container:'')+(j.imp?'':'<br>반입 마감　'+dayDate(j.trip.dep)+(j.a?' 09:30':' 10:30'))+'</div>'+table(['차종','한도 KG','CBM','대당 기본료'],fleet.map(v=>[v[0],v[1],v[2],num(v[3])]))+'<small>'+vendors.map(v=>v[0]+' '+v[1]+'분 +₩'+num(v[2])).join('　')+'</small><div class="manual">'+roadField(j,'vendor','운송사',vendors.map(v=>v[0]))+roadField(j,'vehicle','차종',fleet.map(v=>v[0]))+roadField(j,'units','대수',['1','2','3','4','5'])+roadField(j,'slot','상차 시각',slots(j))+input(j,'from','상차지')+input(j,'to','하차지')+input(j,'roadNote','기사님 전달사항 (선택)')+'</div><p data-total="'+j.ref+'">'+roadSummary(j)+'</p>'+B('배차 요청서 발행','dispatchRoad("'+j.ref+'")','primary')
+ return '<h3>'+(j.imp?'수입 배송':'수출 픽업')+' 배차 요청서</h3><div class="source">'+from+' → '+to+'　 /　'+j.kg+' kg　'+j.cbm+' CBM'+(j.container?'　'+j.container:'')+(j.imp?(j.windowAgreed?' · 도착 조건 '+(j.windowAgreed=='morning'?'오전':'오후'):' · 메일로 납품 시간 협의 가능'):'<br>반입 마감　'+stamp(cutoff(j)))+'</div>'+table(['차종','한도 KG','CBM','대당 기본료'],fleet.map(v=>[v[0],v[1],v[2],num(v[3])]))+'<small>'+vendors.map(v=>v[0]+' '+v[1]+'분 +₩'+num(v[2])).join('　')+'</small><div class="manual">'+roadField(j,'vendor','운송사',vendors.map(v=>v[0]))+roadField(j,'vehicle','차종',fleet.map(v=>v[0]))+roadField(j,'units','대수',['1','2','3','4','5'])+roadField(j,'slot','상차 시각',slots(j))+input(j,'from','상차지')+input(j,'to','하차지')+input(j,'roadNote','기사님 전달사항 (선택)')+'</div><p data-total="'+j.ref+'">'+roadSummary(j)+'</p>'+B('배차 요청서 발행','dispatchRoad("'+j.ref+'")','primary')
 }
 function dispatchRoad(ref){
  let j=S.jobs.find(x=>x.ref===ref)
@@ -118,10 +113,15 @@ function dispatchRoad(ref){
  if(typeof p=='string')return toast(p)
  if(!slots(j).includes(p.slot))return toast('가능한 상차 시간을 다시 골라주세요.')
  if(!matches(j.entry.from,p.from)||!matches(j.entry.to,p.to))return toast('상차지와 하차지를 운송 지시와 대조하세요.')
- let offset=j.imp?[0,30,60,120][slots(j).indexOf(p.slot)]:0
+ let start=truckSlots(j)[slots(j).indexOf(p.slot)],problem=roadConflict(j,p,start)
+ if(problem)return toast(problem)
+ let offset=start-now()
  let id=(j.imp?'DOOR-':'PU-')+j.ref
- let text=[id+'　'+(j.bkg||j.house),p.from+' → '+p.to,p.vendor+'　'+p.car+' × '+p.count,p.slot+'　'+(j.imp?stamp(now()+offset)+' 상차 → '+stamp(now()+offset+p.minutes)+' 도착':p.minutes+'분 소요'),'KRW '+num(p.amount),p.remark].join('\n')
- j.road={...p,id,text};j.cost+=p.amount;j.driver=p.vendor
+ let text=[id+'　'+(j.bkg||j.house),p.from+' → '+p.to,p.vendor+'　'+p.car+' × '+p.count,p.slot+' 상차 → '+stamp(start+p.minutes)+' 도착','KRW '+num(p.amount),p.remark].join('\n')
+ j.road={...p,id,text,start,end:start+p.minutes}
+ S.events.push({ref:j.ref,t:start,leg:'pickup'})
+ if(!j.imp)S.events.push({ref:j.ref,t:start+p.minutes,leg:'arrived'})
+ j.cost+=p.amount;j.driver=p.vendor
  if(j.imp){j.truck=true;later(j,'bill',offset+p.minutes)}
  else j.pickup={id,place:p.from,dest:p.to,slot:p.slot,vendor:p.vendor}
  keep(file(j,j.imp?'Delivery Request':'Pickup',text));j.history.push(stamp(now())+' · '+p.vendor+' 배차 '+id)
@@ -130,26 +130,25 @@ function dispatchRoad(ref){
 }
 
 function baseCost(j){return amounts(j).reduce((s,r)=>s+r.cost,0)}
-function budgetFactor(j){return ({'대한식품':1.8,'세림상사':1.6,'이룸무역':1.7,'하늘리빙':1.5})[j.client]||1.8}
 function rateGuide(j){
  let air=j.a,box=j.container,unit=air?'KG':box?'20GP':'RT'
- let lanes=air?['YVR','NRT','LAX','FRA']:['VANCOUVER','OSAKA','LOS ANGELES','HAMBURG']
  let formula=air?'실중량과 CBM × 1,000 ÷ 6 중 큰 값을 kg 단위로 올림':box?'20GP 컨테이너 대수로 계산. 서류비는 B/L당 한 번':'총중량(kg) ÷ 1,000과 CBM 중 큰 값으로 계산. 서류비는 B/L당 한 번'
- let base=baseCost(j),cap=Math.floor(base*budgetFactor(j))
- return '<div class="source"><b>SHIFT 물류팀　/　'+j.kind+' 운임 매뉴얼</b><p>연습용 요율 · USD 1 = KRW 1,400 · 부가세 제외</p><b>01　기본 운임표</b>'+table(['구간','USD / '+unit,'적용'],lanes.map((v,i)=>[v,air?(3.2+i).toFixed(2):box?980+i*50:42+i,j.route.includes(v)?'현재 건':'']))+
+ let base=baseCost(j)
+ return '<div class="source"><b>SHIFT 물류팀　/　'+j.kind+' 운임 매뉴얼</b><p>연습용 요율 · USD 1 = KRW 1,400 · 부가세 제외</p><b>01　기본 운임표</b>'+table(['구간','USD / '+unit,'적용'],lanes.map(v=>[v[+air],v[air?5:box?4:3],j.route.includes(v[+air])?'현재 건':'']))+
  '<p>'+formula+'<br>'+j.kg+' kg　/　'+j.cbm+' CBM　→　'+j.weight+' '+unit+'</p><b>02　'+j.ref+' 매입 근거</b>'+table(['항목','매입 단가','수량','원화'],amounts(j).filter(r=>r.code!='TR1').map(r=>[r.code+' · '+chargeNames[r.code],r.c+' '+num(r.buy),r.q+' '+r.unit,num(r.cost)]))+
  '<p>편별 조정 및 배차 전 기준 매입　₩ '+num(base)+'</p><b>03　배차 예산</b>'+table(['차종','한도','대당 KRW'],fleet.filter(v=>!!box===(v===fleet[3])).map(v=>[v[0],v[1]+' kg / '+v[2]+' CBM',num(v[3])]))+
  '<p>'+vendors.map(v=>v[0]+' +₩'+num(v[2])).join('　')+' (대당)<br>예약 편에 따라 기본 매입에 최대 14,000원이 추가됩니다. 운송사 포털에서 확인하세요.</p>'+
- (j.imp?'<b>수입 계약 매출　₩ '+num(j.sale)+'</b>':'<b>04　'+j.client+' 견적 조건</b><p>거래처 협의 상한은 기준 매입의 '+Math.round(budgetFactor(j)*100)+'% (₩ '+num(cap)+')입니다. 초과하면 재견적 요청이 옵니다.</p><p>판매 단가 × 수량 × 환율을 항목별로 원 단위 반올림해 더하세요. TR1은 화주에게 청구할 내륙운송비입니다. 다른 운임에 포함했다면 0원으로 입력하세요. 실제 배차비는 배차 확정 시 매입에 더해집니다. 예를 들어 4 RT에 USD 50을 적용하면 해상운임은 280,000원입니다. 서류비는 한 번만 더하세요.</p>Prepaid는 선불, Collect는 착불입니다. 판매가는 직접 정하세요.')+'</div>'
+ (j.imp?'<b>수입 계약 매출　₩ '+num(j.sale)+'</b>':'<b>04　'+j.client+' 견적 조건</b><p>기준 매입과 최소 운송비를 더한 금액 아래로는 발행할 수 없습니다. 화주가 재협의를 요청하면 메일에서 조건을 조율하세요.</p><p>판매 단가 × 수량 × 환율을 항목별로 원 단위 반올림해 더하세요. TR1은 화주에게 청구할 내륙운송비입니다. 다른 운임에 포함했다면 0원으로 입력하세요. 실제 배차비는 배차 확정 시 매입에 더해집니다. 예를 들어 4 RT에 USD 50을 적용하면 해상운임은 280,000원입니다. 서류비는 한 번만 더하세요.</p>Prepaid는 선불, Collect는 착불입니다. 판매가는 직접 정하세요.')+'</div>'
 }
 function quoteCheck(j){
  let r=rates(j),e=j.entry
  if(!r.valid)return '판매 단가 입력 후 예상 손익이 표시됩니다.'
+ if(r.sum<policy(j).floor)return '최소 원가보다 ₩ '+num(policy(j).floor-r.sum)+' 부족합니다.'
  let estimate=String(e.reserve||'').replaceAll(',','')
  if(!/^\d+$/.test(estimate))return '배차와 편별 조정에 쓸 예상 추가비를 입력하면 손익을 확인할 수 있어요.'
- return '예상 이익 ₩ '+num(r.sum-baseCost(j)-Number(estimate))+'　·　'+(r.sum>baseCost(j)*budgetFactor(j)?'협의 상한 초과':'협의 상한 이내')
+ return '예상 이익 ₩ '+num(r.sum-baseCost(j)-Number(estimate))+'　·　'+(r.sum<policy(j).floor?'최소 원가 미달':'협의 가능')
 }
 function toggleGuide(){selected.guide=!selected.guide;draw('erp')}
 function quoteTools(j){
- return B(selected.guide?'매뉴얼 접기':'▤ 사내 운임 매뉴얼 열기','toggleGuide()','action')+(selected.guide?rateGuide(j):'')+'<p>TR1은 화주에게 청구할 배차비입니다. 다른 항목에 포함했다면 0을 입력하세요. 예상 추가비는 화주에게 별도 청구되지 않습니다.</p>'+input(j,'reserve','예상 추가비 KRW').replace('save()"','save();updateRates()"')+'<div id="estimate">'+quoteCheck(j)+'</div>'
+ return scheduleSummary(j)+B(selected.guide?'매뉴얼 접기':'▤ 사내 운임 매뉴얼 열기','toggleGuide()','action')+(selected.guide?rateGuide(j):'')+'<p>TR1은 화주에게 청구할 배차비입니다. 다른 항목에 포함했다면 0을 입력하세요. 예상 추가비는 화주에게 별도 청구되지 않습니다.</p>'+input(j,'reserve','예상 추가비 KRW').replace('save()"','save();updateRates()"')+'<div id="estimate">'+quoteCheck(j)+'</div>'
 }

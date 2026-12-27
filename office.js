@@ -1,7 +1,7 @@
 // All times are measured in working minutes from the first shift.
 const team=['박지현 주임','김민석 대리','경리팀','수출입팀']
 function capacity(d){return d<4?2:d<8?3:d<15?5:d<21?7:d<31?8:10}
-function active(){return S.jobs.filter(j=>j.phase!='done')}
+function active(){return S.jobs.filter(j=>!['done','lost'].includes(j.phase))}
 function scheduleDay(){
  planTeam()
  if(S.planned===S.day)return
@@ -17,6 +17,7 @@ function scheduleDay(){
 function migrate(){
  for(let j of S.jobs){
   j.po??='PO-'+j.ref
+  if(j.trip&&j.trip.minute==null&&!j.imp)j.trip.minute=250
   if(!j.kind)j.kind=j.a?'AIR':'LCL'
   if(!j.entry)j.entry={}
   if(j.registered&&!j.customer)j.customer=customer(j)
@@ -24,7 +25,6 @@ function migrate(){
  }
  scheduleDay()
 }
-function customer(j){return 'C'+String(['대한식품','세림상사','이룸무역','하늘리빙'].indexOf(j.client)+1).padStart(3,'0')}
 function officeEvent(e){
  if(e.office=='team')return activity(e.activity)
  if(e.office=='order'){if(active().length<capacity(S.day))addJob();return}
@@ -59,6 +59,7 @@ function answerOffice(index,i,t){
  S.events.push({t:now()+4,who:x.who,msg:reply});refresh()
 }
 function nextMilestone(j){
+ if(j.trip&&!j.imp&&!j.wait&&['docs','edi'].includes(j.phase))return cutoff(j)+1
  if(!j.trip||j.phase!='transit'||j.wait)return Infinity
  return ((j.imp?j.trip.arr:j.trip.dep)-1)*540+(j.imp?(j.a?65:145):j.trip.minute??(j.a?65:145))
 }
@@ -68,16 +69,16 @@ function advance(){
  tick(Math.max(0,d))
 }
 function calendarPanel(){
- let due=S.events.filter(e=>e.ref||e.office=='order').map(e=>[e.t,e.ref||'신규 의뢰',e.ref?'회신 예정':'접수 예정'])
+ let due=S.events.filter(e=>e.ref||e.office=='order').map(e=>[e.t,e.ref||'신규 의뢰',e.leg=='pickup'?'상차':e.leg=='arrived'?'터미널 도착':e.p=='bill'&&job(e.ref).imp?'배송 완료':e.ref?'회신 예정':'접수 예정'])
  for(let j of active()){
   let t=nextMilestone(j)
-  if(isFinite(t))due.push([t,j.ref,j.imp?'도착':'출발'])
+  if(isFinite(t))due.push(j.phase=='transit'?[t,j.ref,j.imp?'도착':'출발']:[t-1,j.ref,'반입·서류 마감'])
   if(j.free&&j.phase!='done'&&!j.returned)due.push([j.free*540-1,j.ref,'공컨테이너 반납 기한'])
  }
  return '<div class="pad"><h2>'+dayDate(S.day)+'　운송 일정</h2>'+(S.priority?'오늘 우선 처리　'+B(S.priority,'openRef("'+S.priority+'")')+'<hr>':'')+'진행 '+active().length+'건　/　담당 한도 '+capacity(S.day)+'건'+table(['예정 시각','REF','일정'],due.sort((a,b)=>a[0]-b[0]).map(([t,r,n])=>[stamp(t),r,n]))+table(['REF','거래처','운송','출발','도착','상태'],S.jobs.map(j=>[B(j.ref,'openRef("'+j.ref+'")'),j.client,j.kind,j.trip?dayDate(j.trip.dep):'—',j.trip?dayDate(j.trip.arr):'—',phaseLabel(j)]))+'</div>'
 }
 function openRef(ref,t=6){selected.erp=ref;selected.tab=t;launch('erp');draw('erp')}
-function phaseLabel(j){return j.wait?'회신 대기':({new:'의뢰 접수',rate:'견적 입력',quote:'견적 송부',approved:'예약 가능',docs:'수출 서류',inbound:'수입 등록',notice:'도착 통지',edi:'적하목록',transit:'운송 중',pre:'선적 안내',release:'인도 신청',delivery:'배차',empty:'반납 확인',bill:'청구 등록',invoice:'청구 송부',done:'입금 완료',delay:'일정 변경'})[j.phase]}
+function phaseLabel(j){return j.wait?'회신 대기':({lost:'수주 종료',counter:'운임 협의',expired:'재예약 필요',new:'의뢰 접수',rate:'견적 입력',quote:'견적 송부',approved:'예약 가능',docs:'수출 서류',inbound:'수입 등록',notice:'도착 통지',edi:'적하목록',transit:'운송 중',pre:'선적 안내',release:'인도 신청',delivery:'배차',empty:'반납 확인',bill:'청구 등록',invoice:'청구 송부',done:'입금 완료',delay:'일정 변경'})[j.phase]}
 
 function planTeam(){
  if(S.teamDay===S.day)return

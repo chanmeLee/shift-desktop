@@ -5,7 +5,7 @@ root=Path(__file__).resolve().parent
 out=root.parent/'outputs'
 out.mkdir(exist_ok=True)
 html=re.sub(r'<script src="(\w+.js)"></script>',lambda m:'<script>\n'+(root/m[1]).read_text()+'\n</script>',(root/'index.html').read_text())
-(out/'SHIFT-Desktop-v04.html').write_text(html)
-with ZipFile(out/'SHIFT-Source-v04.zip','w',ZIP_DEFLATED) as z:
+(out/'SHIFT-Desktop-v05.html').write_text(html)
+with ZipFile(out/'SHIFT-Source-v05.zip','w',ZIP_DEFLATED) as z:
  for p in root.iterdir():
   if p.is_file() and p.suffix in ['.js','.html','.md','.py','.cjs']:z.write(p,'shift-desktop/'+p.name)

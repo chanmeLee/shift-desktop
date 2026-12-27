@@ -15,11 +15,11 @@ let z=1,selected={},mode='',stage=0,timeout,playing=false
 function dialog(content){$('#modal').innerHTML=content+'<hr>'+B('닫기','dismiss()');$('#modal').showModal()}
 function dismiss(){$('#modal').close()}
 function toast(msg,a=''){clearTimeout(timeout);$('.toast')?.remove();document.body.insertAdjacentHTML('beforeend',B(esc(msg),'this.remove();'+a,'toast'));timeout=setTimeout(()=>$('.toast')?.remove(),5200)}
-function info(){dialog('<h2>SHIFT · 0.4</h2><p>포워딩 회사의 업무용 PC에서 보내는 하루. 메일을 열고 첨부 서류를 확인해 첫 화물을 맡아 보세요.\n\n모든 업체와 금액, 신고 및 전송은 연습용입니다. 진행은 이 브라우저에 저장됩니다.</p><b>제작노트</b><p>바탕화면에서 터미널과 문서센터를 열어 화물 진행 상황을 확인하세요. ERP의 노란 칸을 채우고 초안을 검토하세요. 메신저에서는 동료 요청을 처리할 수 있어요. 기본 속도는 2초에 1분입니다. 날짜는 평일 기준이며 정산은 원화 합계로 단순화했습니다.</p>')}
+function info(){dialog('<h2>SHIFT · 0.5</h2><p>포워딩 회사의 업무용 PC에서 보내는 하루. 메일을 열고 첨부 서류를 확인해 첫 화물을 맡아 보세요.\n\n모든 업체와 금액, 신고 및 전송은 연습용입니다. 진행은 이 브라우저에 저장됩니다.</p><b>제작노트</b><p>바탕화면에서 터미널과 문서센터를 열어 화물 진행 상황을 확인하세요. ERP의 노란 칸을 채우고 초안을 검토하세요. 메신저에서는 동료 요청을 처리할 수 있어요. 기본 속도는 2초에 1분입니다. 날짜는 평일 기준이며 정산은 원화 합계로 단순화했습니다.</p>')}
 function intro(m=''){
 playing=false;mode=m;$('#windows').innerHTML='';scenery(m[0]=='A');let prev=load()
 let choose=(k,t,u,a)=>B(icon(k)+'<div>'+t+'<small>'+u+'</small></div>',a,'mode')
-$('#root').innerHTML='<div class="top">▰▰　SHIFT GLOBAL LOGISTICS '+B('게임 소개','info()')+'</div><div class="intro"><div class="brand">SHIFT</div><div class="sub">FREIGHT FORWARDING SIMULATOR</div><h3>'+['운송 부서를 선택하세요',(m=='A'?'항공':'해상')+' · 담당 업무를 선택하세요',role(m)+'팀 · 사원 등록'][m.length]+'</h3><div class="row">'+(!m?choose('sea','해상운송','SEA FREIGHT','intro("S")')+choose('air','항공운송','AIR FREIGHT','intro("A")'):m.length==1?choose('files','수출','EXPORT','intro(mode+"E")')+choose('track','수입','IMPORT','intro(mode+"I")'):'<input id="who" maxlength="14" placeholder="이름" onkeydown="if(event.key===&quot;Enter&quot;)join()">'+B('첫 출근 →','join()'))+'</div>'+(m?B('← 뒤로','intro(mode.slice(0,-1))','return'):prev?B('이어하기　'+esc(prev.name)+' · '+role(prev.mode)+' DAY '+prev.day,'resume()','return'):'')+'</div><div class="foot"><span>SIMULATION　/　V 0.4</span><span>SHIFT OS</span></div>'
+$('#root').innerHTML='<div class="top">▰▰　SHIFT GLOBAL LOGISTICS '+B('게임 소개','info()')+'</div><div class="intro"><div class="brand">SHIFT</div><div class="sub">FREIGHT FORWARDING SIMULATOR</div><h3>'+['운송 부서를 선택하세요',(m=='A'?'항공':'해상')+' · 담당 업무를 선택하세요',role(m)+'팀 · 사원 등록'][m.length]+'</h3><div class="row">'+(!m?choose('sea','해상운송','SEA FREIGHT','intro("S")')+choose('air','항공운송','AIR FREIGHT','intro("A")'):m.length==1?choose('files','수출','EXPORT','intro(mode+"E")')+choose('track','수입','IMPORT','intro(mode+"I")'):'<input id="who" maxlength="14" placeholder="이름" onkeydown="if(event.key===&quot;Enter&quot;)join()">'+B('첫 출근 →','join()'))+'</div>'+(m?B('← 뒤로','intro(mode.slice(0,-1))','return'):prev?B('이어하기　'+esc(prev.name)+' · '+role(prev.mode)+' DAY '+prev.day,'resume()','return'):'')+'</div><div class="foot"><span>SIMULATION　/　V 0.5</span><span>SHIFT OS</span></div>'
 }
 function join(){let name=$('#who').value.trim();if(!name)return toast('이름을 입력해 주세요.');if(load()&&!confirm('기존에 저장한 근무 기록을 교체하고 새로 시작할까요?'))return;start(mode,name);desk()}
 function resume(){S=load();if(S.closed)nextDay();desk()}
@@ -31,7 +31,7 @@ clock();tick(0);toast('DAY '+S.day+'　'+S.name+' 님 · '+role(S.mode)+'팀\n�
 }
 function menu(){dialog('<h2>'+esc(S.name)+' 사원</h2><p>'+role(S.mode)+'팀 · DAY '+S.day+'</p><div class="row">'+B('저장','save();dismiss();toast("저장했습니다.")')+B('게임 소개','info()')+B('시작 화면','save();dismiss();intro()')+B('퇴근','finish()','primary')+'</div>')}
 function finish(){if(confirm('남은 업무는 다음 근무일로 이월됩니다. 퇴근할까요?')){dismiss();tick(540-S.min)}}
-function endDay(){playing=false;dialog('<h2>DAY '+S.day+' · 근무 종료</h2><p>진행 중 '+S.jobs.filter(j=>j.phase!='done').length+'건　누적 정산 '+S.jobs.filter(j=>j.phase=='done').length+'건\n예약된 회신은 다음 근무일에 이어집니다.</p>'+B('다음 날 출근','dismiss();resume()','primary')+' '+B('시작 화면','dismiss();intro()'))}
+function endDay(){playing=false;dialog('<h2>DAY '+S.day+' · 근무 종료</h2><p>진행 중 '+active().length+'건　누적 정산 '+S.jobs.filter(j=>j.phase=='done').length+'건\n예약된 회신은 다음 근무일에 이어집니다.</p>'+B('다음 날 출근','dismiss();resume()','primary')+' '+B('시작 화면','dismiss();intro()'))}
 $('#modal').onclose=()=>{if(S?.closed&&!playing&&$('.bar'))intro()}
 function clock(){if(!$('.clock'))return
 $('.clock').innerHTML='DAY '+S.day+'　'+pad(9+Math.floor(S.min/60))+':'+pad(S.min%60)+'<br>'+dayDate(S.day)
