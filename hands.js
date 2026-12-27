@@ -150,5 +150,60 @@ function quoteCheck(j){
 }
 function toggleGuide(){selected.guide=!selected.guide;draw('erp')}
 function quoteTools(j){
- return scheduleSummary(j)+B(selected.guide?'매뉴얼 접기':'▤ 사내 운임 매뉴얼 열기','toggleGuide()','action')+(selected.guide?rateGuide(j):'')+'<p>TR1은 화주에게 청구할 배차비입니다. 다른 항목에 포함했다면 0을 입력하세요. 예상 추가비는 화주에게 별도 청구되지 않습니다.</p>'+input(j,'reserve','예상 추가비 KRW').replace('save()"','save();updateRates()"')+'<div id="estimate">'+quoteCheck(j)+'</div>'
+ return scheduleSummary(j)+B(selected.salesOpen?'판매운임 매뉴얼 접기':'사내 판매운임 책정 매뉴얼','selected.salesOpen=!selected.salesOpen;draw("erp")','action')+' '+B(selected.guide?'매뉴얼 접기':'매입 운임표 · 배차 예산','toggleGuide()','action')+(selected.salesOpen?salesGuide(j):'')+(selected.guide?rateGuide(j):'')+'<p>TR1은 화주에게 청구할 배차비입니다. 다른 항목에 포함했다면 0을 입력하세요. 예상 추가비는 화주에게 별도 청구되지 않습니다.</p>'+input(j,'reserve','예상 추가비 KRW').replace('save()"','save();updateRates()"')+'<div id="estimate">'+quoteCheck(j)+'</div>'
+}
+
+// Internal training policy. Guidance only, never fills or changes a quote.
+const salesBands={
+ '가격 우선':[5,7,0,5000,'기본 편과 저렴한 배차부터 검토하세요. 운임을 낮출 때는 가산분부터 줄이세요.'],
+ '정기 운송':[7,10,5000,10000,'같은 구간의 이전 견적과 비교하세요. 물량이 비슷하면 기존 단가를 우선 검토하세요.'],
+ '서류 검수':[9,13,5000,10000,'서류 재검토 시간을 고려하세요. 서류비는 수량과 관계없이 한 번만 더하세요.'],
+ '납기 우선':[12,18,10000,20000,'도착일을 지킬 수 있는 편과 배차를 먼저 고르고 추가 원가를 반영하세요.'],
+ '일반':[7,12,5000,10000,'기본 편은 범위 하단, 추가 작업이 있으면 상단을 검토하세요.']
+}
+function salesRule(j,r){
+ const [lo,hi,a,b]=salesBands[j.profile]||salesBands['일반']
+ let p=r.buy,rule='매입가 그대로',min=p,max=p
+ if(r.code==='OF'||r.code==='AF'||r.code==='CF'){
+  let l=r.code==='CF'?5:r.code==='AF'?Math.min(lo,10):lo,h=r.code==='CF'?10:r.code==='AF'?Math.min(hi,12):Math.min(hi,15)
+  l=Math.min(l,h)
+  rule=l===h?'매입 + '+l+'%':'매입 + '+l+'~'+h+'%'
+  let scale=r.c==='USD'?100:1
+  let mark=n=>Math.round(p*scale*(100+n)/100)/scale
+  min=mark(l);max=mark(h)
+ }else if(r.code==='DF1'){
+  rule='건당 + 5,000원';min=max=p+5000
+ }else if(r.code==='TR1'){
+  p=j.road?.amount??minimumRoad(j)
+  rule='배차 총액 + '+num(a)+'~'+num(b)+'원'
+  min=p+a;max=p+b
+ }
+ return {rule,min,max,p}
+}
+function salesGuide(j){
+ if(j.imp)return '<div class="source"><b>판매운임 · 수입 계약 건</b><p>이 건은 계약 매출 ₩ '+num(j.sale)+'이 확정되어 있습니다. 신규 판매 단가를 정하지 않고 매입 비용과 정산액을 대조합니다.</p></div>'
+ let band=salesBands[j.profile]||salesBands['일반']
+ let rows=amounts(j).map(r=>{
+  let {rule,min,max,p}=salesRule(j,r)
+  return [r.code+' · '+chargeNames[r.code],r.c+' / '+r.unit,num(p),rule,num(min)+(max===min?'':' ~ '+num(max))]
+ })
+ let history=S.jobs.filter(x=>!x.imp&&x.client===j.client&&x.kind===j.kind&&x.route===j.route)
+  .flatMap(x=>(x.offers||[]).map(v=>[v.time,v.ref,x.weight+' '+x.unit,esc(v.units||'기존 기록 · 총액만 저장'),'₩ '+num(v.total)]))
+  .sort((a,b)=>b[1].localeCompare(a[1],undefined,{numeric:true})).slice(0,4)
+ return '<section class="salesbook"><small>SHIFT　/　영업관리팀　·　게임용 내부 기준</small><h3>사내 판매운임 책정 매뉴얼</h3><b>'+j.ref+'　'+esc(j.client)+' · '+(j.profile||'일반')+'</b><p>'+band[4]+'</p><div class="spread">'+table(['항목','통화 / 단위','매입 단가','책정 기준','판매 단가 범위'],rows)+'</div>'+
+ '<p><b>판매 단가 = 매입 단가 × (1 + 가산율)</b><br>예시　USD 50에 6%를 더하면 50 × 1.06 = USD 53입니다. 수량이 4 RT여도 단가 칸에는 53만 입력하세요. 달러는 소수 둘째 자리, 원화는 원 단위로 반올림합니다.</p>'+
+ '<p><b>TR1</b>　'+(j.road?'확정':'최소')+' 배차비 기준입니다. 더 비싼 차량을 쓸 때는 실제 예상 배차 총액에 가산하세요. 다른 항목에 포함했다면 0을 입력하세요.</p>'+
+ '<p><b>예상 추가비</b>　배차 매입 총액 + 편별 조정액입니다. 이 칸은 손익 계산에만 쓰입니다. 총 청구액이 최소 운송원가보다 낮으면 발행할 수 없습니다.</p>'+
+ '<p>표의 범위는 회사 기준이며 화주의 승인 금액은 달라질 수 있습니다. 협상 시 최소 운송원가와 화주 회신을 먼저 확인하세요.</p>'+
+ '<details><summary>같은 거래처 · 구간 · 운송 유형의 최근 견적</summary>'+(history.length?'<div class="spread">'+table(['시각','견적번호','물량','판매 단가','제안 총액'],history)+'</div>':'<p>저장한 견적이 없습니다.</p>')+'</details></section>'
+}
+function checkUnitPrices(j){
+ if(!amounts(j).some(r=>r.total!==null))return '판매 단가를 입력하면 항목별 차이를 표시합니다.'
+ return amounts(j).flatMap(r=>{
+  if(r.total===null)return []
+  let {min,max}=salesRule(j,r),v=Number(r.sell)
+  if(r.code==='TR1'&&v===0)return ['TR1 포함 청구 확인']
+  if(v>=min&&v<=max)return []
+  return [r.code+' '+r.c+' '+num(+Math.abs(v<min?min-v:v-max).toFixed(2))+(v<min?' 낮음':' 높음')]
+ }).join('　·　')||'입력한 단가에 기준 이탈이 없습니다.'
 }

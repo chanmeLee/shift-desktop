@@ -17,14 +17,14 @@ function rates(j){
 let lines=amounts(j),valid=lines.every(x=>x.total!==null),sum=lines.reduce((s,x)=>s+x.total,0)
 return {valid,sum,summary:valid?'판매 ₩ '+num(sum)+'　/　매입 차감 후 ₩ '+num(sum-j.cost):'판매 단가를 모두 입력하세요.'}
 }
-function updateRates(){let j=cur('erp');$('#estimate').textContent=quoteCheck(j);$('#totals').textContent=rates(j).summary;amounts(j).forEach((x,i)=>$('#sum'+i).textContent=x.total==null?'—':num(x.total))}
+function updateRates(){let j=cur('erp');$('#estimate').textContent=quoteCheck(j);$('#unitReview').textContent=checkUnitPrices(j);$('#totals').textContent=rates(j).summary;amounts(j).forEach((x,i)=>$('#sum'+i).textContent=x.total==null?'—':num(x.total))}
 function selectField(j,k,label,vals){
 return '<label>'+label+' <select onchange="cur(&quot;erp&quot;).entry[&quot;'+k+'&quot;]=this.value;save()"><option value="">선택</option>'+vals.map(v=>'<option '+(j.entry[k]==v?'selected':'')+'>'+v+'</option>').join('')+'</select></label>'
 }
 function pricePage(j){
 if(j.imp)return grid(j)+'<div class="paper">계약 매출　₩ '+num(j.sale)+'</div>'
 let edit=j.phase=='rate'&&!j.wait
-return '<h3>QUOTATION　/　RATE</h3>'+(edit?quoteTools(j):'')+'<hr><small>적용 환율 USD 1 = KRW 1,400　·　단가 기준 통화로 입력 · 배차비 별도 (1대 48,000~173,000원)</small><div class="spread">'+table(['CD','운임명','UNIT','수량','통화','매입 단가','판매 단가','매출 KRW'],amounts(j).map((x,i)=>[x.code,chargeNames[x.code],x.unit,x.q,x.c,x.code=='TR1'?'배차 시 확정':num(x.buy),edit?input(j,'sell'+i,'').replace('save()"','save();updateRates()"').replace('<input','<input aria-label="'+x.code+' 판매 단가" inputmode="decimal"'):esc(x.sell||'—'),'<span id="sum'+i+'">'+(x.total===null?'—':num(x.total))+'</span>']))+'</div><b>매입 ₩ '+num(j.cost)+'　<span id="totals">'+rates(j).summary+'</span></b><hr>'+(edit?selectField(j,'terms','P/C',['Prepaid','Collect'])+B('견적서 저장','quote()','action'):'결제 조건　'+esc(j.entry.terms||'—'))+'　'+B('OTHER · 연결 내역','menuTab(6)')+(j.offers?table(['발행 시각','견적 이력','KRW'],j.offers.map(v=>[v.time,v.ref,num(v.total)])):'')}
+return '<h3>QUOTATION　/　RATE</h3>'+(edit?quoteTools(j):'')+'<hr><small>적용 환율 USD 1 = KRW 1,400　·　단가 기준 통화로 입력 · TR1은 배차 전체 기준</small><div class="spread">'+table(['CD','운임명','UNIT','수량','통화','매입 단가','판매 단가','매출 KRW'],amounts(j).map((x,i)=>[x.code,chargeNames[x.code],x.unit,x.q,x.c,x.code=='TR1'?'배차 시 확정':num(x.buy),edit?input(j,'sell'+i,'').replace('save()"','save();updateRates()"').replace('<input','<input aria-label="'+x.code+' 판매 단가" inputmode="decimal"'):esc(x.sell||'—'),'<span id="sum'+i+'">'+(x.total===null?'—':num(x.total))+'</span>']))+'</div><b>매입 ₩ '+num(j.cost)+'　<span id="totals">'+rates(j).summary+'</span></b><hr>'+(edit?'<p class="unitNote"><b>사내 기준 비교　</b><span id="unitReview">'+checkUnitPrices(j)+'</span></p>'+selectField(j,'terms','P/C',['Prepaid','Collect'])+B('견적서 저장','quote()','action'):'결제 조건　'+esc(j.entry.terms||'—'))+'　'+B('OTHER · 연결 내역','menuTab(6)')+(j.offers?table(['발행 시각','견적 이력','KRW'],j.offers.map(v=>[v.time,v.ref,num(v.total)])):'')}
 function quote(){
 let j=cur('erp'),r=rates(j)
 if(j.phase!='rate'||j.wait)return toast(hint(j))
@@ -32,7 +32,7 @@ if(!j.registered)return toast('화물을 먼저 등록하세요.')
 if(!r.valid||r.sum<=0||!j.entry.terms)return toast('배차비를 포함해 모든 판매 단가와 결제 조건을 입력하세요.')
 if(r.sum<policy(j).floor)return toast('기준 매입과 최소 배차비를 합한 원가 미만입니다.')
 j.sale=r.sum;j.rev=(j.rev||0)+1;j.qno='QT-'+j.ref+'-'+j.rev
-;(j.offers??=[]).push({ref:j.qno,total:j.sale,time:stamp(now())})
+;(j.offers??=[]).push({ref:j.qno,total:j.sale,time:stamp(now()),units:amounts(j).map(x=>x.code+' '+x.c+' '+num(x.sell)).join(' · ')})
 j.history.push(stamp(now())+' · '+j.qno+' ₩ '+num(j.sale))
 let body=j.qno+'　'+j.client+'　'+j.entry.terms+'\n'+amounts(j).map(x=>x.code+'　'+x.c+' '+x.sell+' × '+x.q+' '+x.unit+'　₩ '+num(x.total)).join('\n')+'\nTOTAL　KRW '+num(j.sale)
 issue(j,'quote','Quotation',body)

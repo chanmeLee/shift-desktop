@@ -104,4 +104,24 @@ console.log('office interactions and multiple valid routes OK')
  selected.erp=S.jobs[0].ref;selected.tab=0;erp();selected.tab=1;erp();assert(selected.work.length>=2)
  console.log('Draft restore, CC, forwarding, lunch, payroll, workspace tabs OK')
 }
+{
+ for(let m of ['SE','AE','SI','AI']){
+  selected={salesOpen:true};start(m,'테스트')
+  for(let count=0;count<8;count++){
+   let j=S.jobs[0];selected.erp=j.ref;selected.sheet=j.ref
+   let before=JSON.stringify(j.entry),guide=salesGuide(j)
+   assert(!guide.includes('NaN'));assert.equal(before,JSON.stringify(j.entry))
+   if(!j.imp){
+    j.phase='rate';j.registered=true
+    assert(pricePage(j).includes('unitReview'));assert(apps.sheet().includes('사내 판매운임'))
+    amounts(j).forEach((r,i)=>{let b=salesRule(j,r);assert(b.min>=b.p&&b.max>=b.min);j.entry['sell'+i]=b.min})
+    assert(rates(j).sum>=policy(j).floor)
+    assert(checkUnitPrices(j).includes('이탈이 없습니다'))
+    j.entry.sell0=1;assert(checkUnitPrices(j).includes('낮음'))
+   }else assert(guide.includes('수입 계약'))
+   addJob()
+  }
+ }
+ console.log('Sales guidance, quote floor, imports and unit feedback OK')
+}
 `)

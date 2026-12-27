@@ -26,7 +26,7 @@ function calc(v){let a=$('#screen');if(v=='C')a.value='';else if(v=='←')a.valu
 const apps={
 erp,web:portal,
 chat:chatPanel,calendar:calendarPanel,
-sheet:()=>'<div class="pad">'+pick('sheet')+rateGuide(cur('sheet'))+'</div>',
+sheet:()=>'<div class="pad">'+pick('sheet')+salesGuide(cur('sheet'))+rateGuide(cur('sheet'))+'</div>',
 memo:()=>'<textarea style="width:100%;height:99%;background:#fff9d8" placeholder="자동 저장되는 업무 메모" oninput="S.notes=this.value;save()">'+esc(S.notes)+'</textarea>',
 calc:()=>'<div class="pad"><input id="screen" style="width:100%;font-size:24px;text-align:right" onkeydown="if(event.key===&quot;Enter&quot;)calc(&quot;=&quot;)"><hr><div class="tiles">'+Array.from('C()←789/456*123-0.=+').map(v=>B(v,'calc("'+v+'")')).join('')+'</div><hr>화물 계산 · '+pick('calc')+'<p>'+cur('calc').weight+' '+cur('calc').unit+' / '+cur('calc').cbm+' CBM</p></div>',
 help:()=>'<div class="pad"><h2>신입사원 업무 매뉴얼</h2>'+pick('help')+'<div class="paper">'+hint(cur('help'))+'</div>'+faq(cur('help'))+'<h3>01　업무 시작</h3><p>바탕화면 아이콘을 두 번 클릭하세요. 메일을 열어 첨부를 내 문서에 저장하고, 문장을 골라 보내세요. ▶| 버튼은 다음 소식까지 시간을 넘깁니다. SHIFT 메뉴에서 저장하거나 퇴근할 수 있어요.</p><h3>02　화물 처리</h3><p>수출은 Packing List, 수입은 Pre-alert를 참고하세요. Commercial Invoice의 수량에 단가를 곱해 물품 총액을 구하세요. ERP에서 업체를 조회하고 PO·품명·출발지·도착지·수량·중량·부피를 등록하면 다음 탭이 열립니다. 견적은 매입 합계에 원하는 이익을 더해 항목별 판매 단가로 입력하세요. 결제 조건을 선택하고, 부킹 확정 후 픽업을 등록하세요. 메일의 송장과 포장명세서를 대조하세요. 판매가는 최소 배차비도 포함해야 합니다. 픽업과 터미널 도착은 캘린더에서 확인하세요. 도착 후 반입을 확인하고 마감 전에 House와 EDI 전송까지 마치세요. 여러 건을 맡으면 창마다 REF 번호를 확인하세요.</p><h3>03　전송과 정산</h3><p>메일은 해당 건의 받은 편지에서 시작합니다. 발행한 서류는 내 문서에서 첨부하세요. EDI는 수출 OUT, 수입 IN으로 자료를 생성한 뒤 전송합니다. 운송 후 ERP 청구관리에서 확정된 금액을 입력하세요.</p><p>게임 속 절차는 연습용입니다. 실제 통관·세무 절차와 차이가 있습니다.</p></div>'
