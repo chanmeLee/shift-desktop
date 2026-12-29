@@ -152,4 +152,23 @@ console.log('office interactions and multiple valid routes OK')
  S.min=291;assert(!roadTimes(j).map(stamp).includes(j.entry.slot))
  console.log('Dispatch time filtering, noon boundary, expired selection OK')
 }
+{
+ for(let id of departments){
+  selected={};start(id,'QA')
+  let x=S.jobs[0];assert(beginnerHelp(x).includes('받은 메일 열기'))
+  assert(easyRates(x).includes(x.imp?'판매 단가를 입력할 필요가 없어요':'범위 안에서 숫자 하나'))
+  x.phase=x.imp?'inbound':'rate';assert(nextGuide(x)[0].includes('등록'))
+  x.registered=true
+  if(x.imp){
+   assert(beginnerHelp(x).includes('Marks &amp; Nos.'))
+   x.phase='notice';assert(beginnerHelp(x).includes('Arrival Notice_'+x.ref+'.pdf'))
+   x.phase='delivery';x.windowAgreed='morning';assert(beginnerHelp(x).includes('12시 전'))
+  }else{
+   selected.salesOpen=true;assert(pricePage(x).includes('class="band"'));assert(!pricePage(x).includes('NaN'))
+  }
+  x.wait=true;assert(nextGuide(x)[2]==='일정 확인')
+  render()
+ }
+ console.log('Beginner instructions and linked tariff guides OK')
+}
 `)

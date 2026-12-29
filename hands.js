@@ -34,8 +34,9 @@ function validate(j,step){
  }
  corrected(j,step);return true
 }
+const fieldTips={ci:'상업송장의 Invoice No.',trade:'상업송장의 Terms',value:'낱개 수량 × 달러 단가',order:'첫 메일의 주문번호',qty:'박스 수',kg:'포장 포함 무게',cbm:'부피',mark:'박스 표시 · 첫 메일의 Marks',shipper:'보내는 회사',consignee:'받는 회사',service:'항공편 또는 배 이름과 항차',depart:'출발일',arrive:'도착일',rt:'무게(톤)와 부피 중 큰 값',chargeable:'운임 계산용 중량',sealNo:'봉인 번호',amount:'고객에게 받을 총액',ediMass:'실제 총중량',payer:'매출처 코드'}
 function fields(j,step){
- return '<div class="manual" data-work="'+step+'">'+rules(j,step).map(([k,l])=>input(j,k,l).replace('oninput="','maxlength="100" oninput="this.parentNode.classList.remove(&quot;incorrect&quot;);')).join('')+'</div>'
+ return '<div class="manual" data-work="'+step+'">'+rules(j,step).map(([k,l])=>input(j,k,fieldTips[k]?'<span>'+l+'<small class="gloss">'+fieldTips[k]+'</small></span>':l).replace('oninput="','maxlength="100" oninput="this.parentNode.classList.remove(&quot;incorrect&quot;);')).join('')+'</div>'
 }
 function reference(j,stage){
  if(j.inv)return sources(j)
@@ -189,7 +190,7 @@ function quoteCheck(j){
 }
 function toggleGuide(){selected.guide=!selected.guide;draw('erp')}
 function quoteTools(j){
- return scheduleSummary(j)+B(selected.salesOpen?'판매운임 매뉴얼 접기':'사내 판매운임 책정 매뉴얼','selected.salesOpen=!selected.salesOpen;draw("erp")','action')+' '+B(selected.guide?'매뉴얼 접기':'매입 운임표 · 배차 예산','toggleGuide()','action')+(selected.salesOpen?salesGuide(j):'')+(selected.guide?rateGuide(j):'')+'<p>TR1은 화주에게 청구할 배차비입니다. 다른 항목에 포함했다면 0을 입력하세요. 예상 추가비는 화주에게 별도 청구되지 않습니다.</p>'+input(j,'reserve','예상 추가비 KRW').replace('save()"','save();updateRates()"')+'<div id="estimate">'+quoteCheck(j)+'</div>'
+ return scheduleSummary(j)+B(selected.salesOpen?'판매운임 매뉴얼 접기':'판매 단가 쉽게 보기','selected.salesOpen=!selected.salesOpen;draw("erp")','action')+' '+B(selected.guide?'매뉴얼 접기':'매입 운임표 · 배차 예산','toggleGuide()','action')+(selected.salesOpen?easyRates(j,true):'')+(selected.guide?rateGuide(j):'')+'<p>예상 추가비에는 우리가 낼 트럭 비용과 운송편 추가 비용을 적으세요. 고객에게 받을 트럭 비용은 아래 TR1에 적어요.</p>'+input(j,'reserve','예상 추가비 KRW').replace('save()"','save();updateRates()"')+'<div id="estimate">'+quoteCheck(j)+'</div>'
 }
 
 // Internal training policy. Guidance only, never fills or changes a quote.
@@ -245,4 +246,22 @@ function checkUnitPrices(j){
   if(v>=min&&v<=max)return []
   return [r.code+' '+r.c+' '+num(+Math.abs(v<min?min-v:v-max).toFixed(2))+(v<min?' 낮음':' 높음')]
  }).join('　·　')||'입력한 단가에 기준 이탈이 없습니다.'
+}
+
+const feeLabels={OF:'배로 보내는 비용',AF:'비행기로 보내는 비용',TH:'터미널에서 화물을 다루는 비용',CF:'여러 화주의 짐을 모아 작업하는 비용',SEC:'보안 검사비',SL:'컨테이너 봉인비',AWB:'항공 운송장 비용',DF1:'서류 발급비',DO1:'화물 인도지시서 발급비',TR1:'트럭 운송비'}
+function sellingBand(j,r){
+ let {min,max}=salesRule(j,r)
+ return (r.c==='USD'?'$':'₩')+num(min)+(min===max?'':' ~ '+num(max))
+}
+function easyRates(j,embedded=false){
+ const road=j.road?.amount??minimumRoad(j),base=baseCost(j),cost=base+road+(j.trip?.delta||0)
+ let rows=amounts(j).map(x=>'<div class="feeLine"><span><b>'+x.code+'</b>　'+feeLabels[x.code]+'<small>'+(j.imp?'수량 '+x.q+' '+x.unit:'우리 비용 '+(x.c==='USD'?'$':'₩')+num(x.code==='TR1'?road:x.buy)+' / '+x.unit)+'</small></span><strong>'+(j.imp?'₩'+num(x.cost):sellingBand(j,x))+'</strong></div>').join('')
+ const prompt=j.imp?'<h2>수입 건은 가격이 정해져 있어요</h2><p>고객에게 청구할 금액은 <b>₩'+num(j.sale)+'</b>이에요. 판매 단가를 입력할 필요가 없어요.</p><p>아래는 우리 회사가 내는 비용이에요. 각 줄은 수량까지 곱한 원화 금액이에요.</p>':
+ '<h2>판매 단가 칸에 얼마를 쓸까요?</h2><p>오른쪽은 고객에게 받을 수 있는 사내 기준 범위예요. 같은 코드를 찾아 <b>범위 안에서 숫자 하나</b>를 정하세요. 금액이 하나면 그대로 쓰면 돼요.</p><p>예를 들어 $50 ~ 55라면 52처럼 입력해요. 수량과 환율은 게임이 곱해 줘요.</p>'
+ return '<section class="lesson"><small>'+esc(j.client)+'　·　'+esc(j.route)+'</small>'+prompt+rows+
+ (j.imp?'<div class="feeLine">'+(j.road?'확정':'최소 예상')+' 트럭 운송비<strong>₩'+num(road)+'</strong></div><p>청구액 ₩'+num(j.sale)+' − '+(j.road?'총비용':'최소 예상 비용')+' ₩'+num(cost)+' = <b>'+(j.road?'이익':'예상 이익')+' ₩'+num(j.sale-cost)+'</b></p>':
+ '<p><b>트럭 비용을 두 번 더하나요?</b><br>TR1은 고객에게 받을 금액이에요. 예상 추가비에는 우리가 낼 트럭 비용과 운송편 추가 비용을 적어요. 예상 추가비는 고객에게 청구되지 않아요.</p><p>이 건의 최소 트럭 비용은 ₩'+num(road)+'이에요. 실제 차량과 운송편을 바꾸면 비용이 달라져요.</p><p><b>'+esc(j.profile||'일반')+'</b>　'+(salesBands[j.profile]||salesBands['일반'])[4]+' 화주가 가격 조정을 요청할 수도 있어요.</p>')+
+ (embedded?'':B('이 화물 업무 안내','guideOpen("help","'+j.ref+'")')+' '+B(j.imp?'정산 내역 보기':'ERP 운임 열기','openRef("'+j.ref+'",'+(j.imp?4:1)+')','primary'))+'</section>'+
+ (j.imp?'':'<details><summary>사내 판매운임 계산 근거와 과거 견적</summary>'+salesGuide(j)+'</details>')+
+ (embedded?'':'<details><summary>전체 노선과 트럭 비용 자세히 보기</summary>'+rateGuide(j)+'</details>')
 }
