@@ -3,8 +3,49 @@ let S,rate=1
 function dayDate(d){let t=new Date(2027,0,4+Math.floor((d-1)/5)*7+(d-1)%5);return pad(t.getMonth()+1)+'/'+pad(t.getDate())+' 월화수목금'[1+(d-1)%5]}
 function stamp(t){return dayDate(1+Math.floor(t/540))+' '+pad(9+Math.floor(t%540/60))+':'+pad(t%60)}
 function now(){return (S.day-1)*540+S.min}
-function save(){try{localStorage.setItem(key,JSON.stringify(S))}catch{toast('브라우저 저장 공간을 확인해 주세요.')}}
-function load(){try{return JSON.parse(localStorage.getItem(key))}catch{return null}}
+const departments=['SE','SI','AE','AI']
+function load(slot=S?.mode){
+ try{
+  let id=slot||localStorage.getItem(key+'.last')||JSON.parse(localStorage.getItem(key))?.mode
+  if(!departments.includes(id))return null
+  let record=JSON.parse(localStorage.getItem(key+'.'+id)||'null')
+  if(record?.mode===id)return record
+  let legacy=JSON.parse(localStorage.getItem(key))
+  return legacy?.mode===id?legacy:null
+ }catch{return null}
+}
+function save(){
+ try{
+  if(!departments.includes(S?.mode))return false
+  localStorage.setItem(key+'.'+S.mode,JSON.stringify(S))
+  localStorage.setItem(key+'.last',S.mode)
+  return true
+ }catch{toast('저장하지 못했어요. 브라우저 저장 공간을 확인해 주세요.');return false}
+}
+function problemAt(j,step,message){
+ if(!j.receipt){(j.recheck??={})[step]=true;save()}
+ if(message)toast(message)
+}
+function corrected(j,step){
+ if(!j.recheck?.[step]||j.receipt)return
+ delete j.recheck[step]
+ j.fixes=(j.fixes||0)+1
+}
+function deliveryResult(j){
+ if(j.imp){
+  if(j.road?.end==null||!j.windowAgreed)return ['미평가','합의한 배송 시간대 기록 없음']
+  let am=j.windowAgreed==='morning'
+  return [(j.road.end%540<180)===am?'준수':'시간대 불일치',(am?'오전':'오후')+' 입고 약속 · 배송 '+stamp(j.road.end)]
+ }
+ if(!j.trip?.arr||!j.deadline)return ['미평가','도착 일정 기록 없음']
+ let pending=S.day<j.trip.arr,ok=j.trip.arr<=j.deadline
+ return [(ok?'준수':'지연')+(pending?' 예상':''),'최종 약속 '+dayDate(j.deadline)+' · '+(pending?'도착 예정 ':'운항 일정 ')+dayDate(j.trip.arr)]
+}
+function settle(j){
+ if(j.receipt)return
+ j.receipt={end:now(),profit:j.sale-j.cost,delivery:deliveryResult(j),fixes:j.fixes||0}
+ ;(S.completedQueue??=[]).push(j.ref)
+}
 const role=m=>(m[0]=='S'?'해상':'항공')+' '+(m[1]=='E'?'수출':'수입')
 function start(mode,name){S={mode,name,day:1,min:0,mail:[],jobs:[],events:[],files:[],notes:'',chat:[],id:0,closed:false,speed:1};talk(name+' 씨, 첫 출근 환영해요! 메일부터 확인하고 답장해 주세요. 막히면 여기서 진행할 건을 골라 물어봐요.');addJob();scheduleDay();save()}
 function talk(body,mine=false,who=0,prompt,ref){
@@ -15,7 +56,7 @@ function keep(f){S.files=S.files.filter(x=>x.name!==f.name);S.files.unshift(f);s
 function mail(j,sub,body,attachment,person=j.client,sent=false){S.mail.unshift({id:++S.id,ref:j.ref,sub,body,attachment,person,sent,read:sent,time:stamp(now())})}
 function addJob(){
 let n=S.jobs.length,i=n%4,a=S.mode[0]=='A',imp=S.mode[1]=='I',ref=S.mode+'27'+String(n+1).padStart(5,'0')
-let j={ref,a,imp,qty:a?12+i:120+i*10,kg:a?86+i*5:1440+i*80,cbm:a?0.72+i*.06:6.48+i*.54,phase:'new',created:S.day,carrier:a?'SKY AIR':'BLUE CONSOL',partner:'Pacific Desk',doc:a?'AWB':'B/L',unit:a?'kg':'RT',house:'H'+ref,master:'M'+ref,entry:{},history:[]}
+let j={ref,a,imp,qty:a?12+i:120+i*10,kg:a?86+i*5:1440+i*80,cbm:a?0.72+i*.06:6.48+i*.54,phase:'new',created:S.day,openedAt:now(),fixes:0,carrier:a?'SKY AIR':'BLUE CONSOL',partner:'Pacific Desk',doc:a?'AWB':'B/L',unit:a?'kg':'RT',house:'H'+ref,master:'M'+ref,entry:{},history:[]}
 j.po='PO-'+ref;configure(j,n)
 if(j.kind=='FCL'){j.carrier='TIDE LINE';j.unit='20GP'}
 j.cbm=+j.cbm.toFixed(2);j.weight=a?Math.max(j.kg,Math.ceil(j.cbm*1000/6)):Math.max(j.kg/1000,j.cbm)
@@ -70,7 +111,7 @@ let en=q.to==j.partner,body=(en?'Dear Partner,':'안녕하세요, '+(j.contact||
 mail(j,q.title,body,f,q.to,true)
 let wrong=q.need&&(!f||f.name!==q.need+'_'+j.ref+'.pdf'||f.body!==j.out.body)
 let next=q.next
-if(!wrong){
+if(!wrong){corrected(j,'attachment')
  if(j.phase=='quote')next=j.sale<=j.concession?'approved':bargain(j,i)
  if(j.phase=='counter')next=['revise','raise','lost'][i]
  if(next=='morning'&&i===1)next='afternoon'
@@ -86,9 +127,10 @@ if(e.msg){talk(e.msg,false,e.who||0);return}
 let j=S.jobs.find(x=>x.ref==e.ref),p=e.p
 j.wait=false
 if(p=='bill'&&j.imp&&j.container&&!j.returned){move(j,'empty');talk(j.ref+' 배송이 끝났어요. 터미널에서 공컨테이너 반납 기록을 확인해 주세요.',false,3);return}
-if(p=='retry'){let q=choices(j);mail(j,'RE: '+q.title,q.to==j.partner?'Could you resend the correct attachment?':'첨부파일이 없거나 해당 건의 자료와 다릅니다. 확인 후 다시 보내주세요.',null,q.to);return}
+if(p=='retry'){problemAt(j,'attachment');let q=choices(j);mail(j,'RE: '+q.title,q.to==j.partner?'Could you resend the correct attachment?':'첨부파일이 없거나 해당 건의 자료와 다릅니다. 확인 후 다시 보내주세요.',null,q.to);return}
 if(dealResponse(j,p))return
 move(j,p)
+if(p==='done')settle(j)
 if(p=='approved')j.deadline??=S.day+transitDays(j)+2
 if(p=='docs')j.bkg='BK-'+j.ref+(j.rebook?'-R'+j.rebook:'')
 if(p=='edi'&&j.deliveryRequest)mail(j,'RE: 배송 요청',j.client+' 물류센터로 인도 승인 후 가장 이른 시간에 배차해 주세요.')
@@ -108,14 +150,15 @@ if(j.phase!='transit'||j.wait)return
 if(S.day>=21&&!j.checked&&S.day<=j.trip.dep){j.checked=true;if(Math.random()<.22){j.trip.dep++;j.trip.arr++;move(j,'delay');mail(j,'[변경] '+j.trip.name,'운송 일정이 변경되었습니다.\n'+details(j),null,j.carrier);return}}
 if(now()>=nextMilestone(j))receive({ref:j.ref,p:j.imp?'release':'pre'})
 }
+let fastForward=false
 function tick(m){
 if(!S||S.closed)return
 let target=Math.min(540,S.min+m)
-if(m>1){while(S.min<target&&!S.closed){
+if(m>1){fastForward=true;while(S.min<target&&!S.closed){
  let next=Math.min(...S.events.map(e=>e.t),...active().map(nextMilestone))
  let jump=Math.min(target-S.min,Math.max(1,next-now()))
  S.min+=jump-1;tick(1)
-}return}
+}fastForward=false;if(playing)showCompleted();return}
 S.min=target
 let old=S.id,n=S.chat.length
 let due=S.events.filter(e=>e.t<=now()&&S.min<540).sort((a,b)=>a.t-b.t);S.events=S.events.filter(e=>e.t>now()||S.min===540)
@@ -123,7 +166,7 @@ due.forEach(receive);S.jobs.forEach(missed);S.jobs.forEach(checkTrip)
 if(S.min===540)S.closed=true
 save();clock()
 if(old!=S.id||n!=S.chat.length){notify(old!=S.id?'mail':'chat');refresh()}
-if(S.closed)endDay()
+if(S.closed)endDay();else if(playing&&!fastForward)showCompleted()
 }
 function nextDay(){S.day++;S.min=0;S.closed=false
 scheduleDay()

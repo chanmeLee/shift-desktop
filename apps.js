@@ -12,11 +12,11 @@ function input(j,k,l){
 }
 function reg(){let j=cur('erp');if(!['rate','inbound'].includes(j.phase)||j.wait)return toast(hint(j))
 if(j.registered||!validate(j,'cargo'))return
-if(j.entry.customer?.trim().toUpperCase()!=customer(j))return toast('의뢰 업체와 거래처 코드가 일치하지 않습니다.')
-j.customer=customer(j);j.registered=true;selected.tab=j.imp?2:1;refresh();toast('화물 등록 완료')}
+if(j.entry.customer?.trim().toUpperCase()!=customer(j))return problemAt(j,'customer','의뢰 업체와 거래처 코드가 일치하지 않습니다.')
+corrected(j,"customer");j.customer=customer(j);j.registered=true;selected.tab=j.imp?2:1;refresh();toast('화물 등록 완료')}
 function issue(j,p,title,body){j.out=file(j,title,body);keep(j.out);move(j,p);refresh();toast(title+' 저장 완료 · '+hint(j))}
-function edi(go){let j=cur('erp');if(j.phase!='edi'||j.wait)return toast(hint(j));if(j.entry.master?.trim()!=j.master||j.entry.dir!=(j.imp?'IN':'OUT')){j.ready=false;ediRecord(j,'오류 · Master 또는 IN/OUT 확인');refresh();return toast('Master 번호와 IN / OUT 구분을 확인하세요.')}
-if(!validate(j,'manifest'))return
+function edi(go){let j=cur('erp');if(j.phase!='edi'||j.wait)return toast(hint(j));if(j.entry.master?.trim()!=j.master||j.entry.dir!=(j.imp?'IN':'OUT')){problemAt(j,'ediHeader');j.ready=false;ediRecord(j,'오류 · Master 또는 IN/OUT 확인');refresh();return toast('Master 번호와 IN / OUT 구분을 확인하세요.')}
+corrected(j,'ediHeader');if(!validate(j,'manifest'))return
 if(!j.imp&&now()>cutoff(j)){missed(j);refresh();return}
 if(go&&!j.ready)return toast('먼저 자료를 생성하세요.');ediRecord(j,go?'접수 완료':'자료 생성');j.ready=true;if(go){j.edi=true;move(j,'transit');checkTrip(j)}refresh();toast(go?'전송 성공 · '+hint(j):'자료 생성 완료')}
 function bill(){let j=cur('erp');if(j.phase!='bill'||j.wait)return toast(hint(j));if(!validate(j,'billing'))return;issue(j,'invoice','Invoice',j.client+'\nTotal   KRW '+num(j.sale))}

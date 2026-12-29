@@ -28,7 +28,7 @@ documentJob();assert(!j.houseLink);fill(j,'house');j.entry.remark='<test>';docum
 check('edi');j.entry.dir=j.imp?'IN':'OUT';edi(false);assert(!j.ready);fill(j,'manifest');edi(false);edi(true);check('transit')
 while(j.phase=='transit'&&S.day<20){tick(540-S.min);nextDay();tick(0)}
 if(j.imp){check('release');releaseCargo();assert(!j.wait);recordCustoms();j.entry.received=j.qty;releaseCargo();wait();check('delivery');truck(j);wait();if(j.container){check("empty");returnBox()}}else{check('pre');send(j,1,j.out);wait()}
-check('bill');bill();assert.equal(j.phase,'bill');fill(j,'billing');bill();check('invoice');send(j,0,j.out);wait();check('done');for(let i=0;i<6;i++){selected.site=i;render()}for(let f of S.files)assert(formHTML(f).includes(j.ref));assert.equal(j.ediLog.length,3);console.log(mode,S.day,S.mail.length)
+check('bill');bill();assert.equal(j.phase,'bill');fill(j,'billing');bill();check('invoice');send(j,0,j.out);wait();check('done');assert.equal(j.receipt.profit,j.sale-j.cost);assert(j.receipt.fixes>=2);assert(receiptHTML(j).includes('거래 완료'));assert(S.completedQueue.includes(j.ref));for(let i=0;i<6;i++){selected.site=i;render()}for(let f of S.files)assert(formHTML(f).includes(j.ref));assert.equal(j.ediLog.length,3);console.log(mode,S.day,S.mail.length)
 }
 selected={};start('AE','old');{
 let first=cur('erp');delete first.kind;delete first.po;delete S.planned;delete S.teamDay;S.events=[];first.registered=true;save();S=load();migrate();migrate()
@@ -123,5 +123,21 @@ console.log('office interactions and multiple valid routes OK')
   }
  }
  console.log('Sales guidance, quote floor, imports and unit feedback OK')
+}
+
+{
+ for(let k of Object.keys(memory))delete memory[k]
+ memory[key]=JSON.stringify({mode:'SE',day:8,name:'기존'})
+ start('AI','항공수입');assert.equal(load('SE').day,8);assert.equal(load('SI'),null)
+ for(let id of departments){start(id,id);S.notes='memo'+id;save()}
+ for(let id of departments)assert.equal(load(id).notes,'memo'+id)
+ start('SI','새로');assert.equal(load('SE').notes,'memoSE');assert.equal(load('AI').notes,'memoAI')
+ assert(slotButtons().includes('이어하기'))
+ let x=S.jobs[0];problemAt(x,'abc');problemAt(x,'abc');corrected(x,'abc');corrected(x,'abc');assert.equal(x.fixes,1)
+ assert.equal(deliveryResult(x)[0],'미평가');x.windowAgreed='morning';x.road={end:179};assert.equal(deliveryResult(x)[0],'준수')
+ x.road.end=180;assert.notEqual(deliveryResult(x)[0],'준수')
+ x.imp=false;x.deadline=3;x.trip={arr:4};assert.equal(deliveryResult(x)[0],'지연 예상')
+ settle(x);settle(x);assert.equal(S.completedQueue.length,1)
+ console.log('Four slots, legacy recovery, completed receipts, corrections and deadlines OK')
 }
 `)

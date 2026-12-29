@@ -48,10 +48,10 @@ function verifyGate(){
  let j=cur('web'),e=j.entry
  if(j.phase!='docs'||!j.pickup||j.gate)return
  if(j.road?.end>now()||now()>cutoff(j))return toast('도착 예정 시각과 마감을 확인하세요.')
- if(j.a&&+e.cw!=j.weight)return toast('실중량과 부피중량 중 큰 값을 kg 단위로 올림하세요.')
- if(j.container&&(e.sealCheck?.trim()!=j.seal||+e.vgm!=j.kg+2200))return toast('봉인번호와 컨테이너 자체중량 포함 총중량을 확인하세요.')
- if(!j.container&&!j.a&&+e.received!=j.qty)return toast('CFS 입고 수량과 포장명세서를 대조하세요.')
- j.gate=stamp(now());j.history.push(j.gate+' · 반입 확인');refresh()
+ if(j.a&&+e.cw!=j.weight)return problemAt(j,'gate','실중량과 부피중량 중 큰 값을 kg 단위로 올림하세요.')
+ if(j.container&&(e.sealCheck?.trim()!=j.seal||+e.vgm!=j.kg+2200))return problemAt(j,'gate','봉인번호와 컨테이너 자체중량 포함 총중량을 확인하세요.')
+ if(!j.container&&!j.a&&+e.received!=j.qty)return problemAt(j,'gate','CFS 입고 수량과 포장명세서를 대조하세요.')
+ corrected(j,'gate');j.gate=stamp(now());j.history.push(j.gate+' · 반입 확인');refresh()
 }
 function hubSite(j){
  let html='<h3>화물별 전자문서</h3>'+table(['Master','House','적하목록'],[[j.masterLink||'—',j.houseLink||'—',j.edi?'접수':'대기']])
@@ -63,8 +63,8 @@ function saveOrder(){let j=cur('web');keep(file(j,'Delivery Order',details(j)+'\
 function releaseCargo(){
  let j=cur('web')
  if(!j.customs)return toast('통관 조회에서 수리 내역을 먼저 확인하세요.','visit(1)')
- if(j.a&&+j.entry.received!=j.qty)return toast('입고 수량을 확인하세요.')
+ if(j.a&&+j.entry.received!=j.qty)return problemAt(j,'gate','입고 수량을 확인하세요.')
  if(j.phase!='release'||j.wait)return
- j.cleared=true;later(j,'delivery',15);refresh();toast('인도 신청을 접수했습니다.')
+ corrected(j,'gate');j.cleared=true;later(j,'delivery',15);refresh();toast('인도 신청을 접수했습니다.')
 }
 function returnBox(){let j=cur('web');if(j.phase!='empty')return;j.returned=stamp(now());j.history.push(j.returned+' · 공컨테이너 반납');move(j,'bill');refresh()}

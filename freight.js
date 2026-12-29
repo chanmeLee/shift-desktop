@@ -59,9 +59,9 @@ let j=cur('erp'),e=j.entry
 if(!j.registered||!['docs','inbound'].includes(j.phase)||j.masterLink!==j.master||(!j.imp&&(!j.pickup||!j.gate)))return toast('픽업 및 Master 연결 상태를 확인하세요.')
 if(!validate(j,'house'))return
 let h=e.house?.trim().toUpperCase()||(!j.imp?j.house:'')
-if(j.imp&&h!==j.house)return toast('Pre-alert의 House 번호를 확인하세요.')
-if(!(j.a?/^[A-Z0-9]{1,12}$/:/^[A-Z0-9]{1,20}$/).test(h)||S.jobs.some(x=>x!==j&&x.house===h))return toast('중복되거나 형식이 잘못된 House 번호입니다.')
-j.houseLink=j.house=h
+if(j.imp&&h!==j.house)return problemAt(j,'houseNo','Pre-alert의 House 번호를 확인하세요.')
+if(!(j.a?/^[A-Z0-9]{1,12}$/:/^[A-Z0-9]{1,20}$/).test(h)||S.jobs.some(x=>x!==j&&x.house===h))return problemAt(j,'houseNo','중복되거나 형식이 잘못된 House 번호입니다.')
+corrected(j,'houseNo');j.houseLink=j.house=h
 let text=(j.inv?j.inv+' · '+j.incoterm+' · USD '+num(j.pieces*j.unitPrice)+'\n':'')+details(j)+'\n'+j.client+' · '+j.partner+'\n'+draftNotes(e)
 if(j.imp)keep(file(j,'House '+j.doc.replace('/',''),text))
 selected.tab=j.imp?6:3
@@ -75,7 +75,7 @@ let pages=[
 ()=>pricePage(j),()=>transport(j),
 ()=>'<h3>MANIFEST　/　모의 신고</h3>'+table(['Master','House','상태'],[[j.masterLink||'—',j.houseLink||'—',j.edi?'접수 성공':j.ready?'자료 생성 완료':'대기']])+(j.phase=='edi'?documentList(j)+fields(j,'manifest')+selectField(j,'dir','구분',['IN','OUT'])+B('자료생성','edi(false)')+' '+B('모의 전송','edi(true)','action'):'')+(j.ediLog?table(['처리 시각','전송 이력'],j.ediLog.map(x=>[x.time,x.state])):''),
 ()=>grid(j)+'<p>매출　'+(j.sale?'₩ '+num(j.sale)+'　/　차익 ₩ '+num(j.sale-j.cost):'미확정')+'</p>'+(j.phase=='bill'?billEditor(j):'')+'<hr>누적 정산 이익　₩ '+num(S.jobs.reduce((s,x)=>s+(x.phase=='done'?x.sale-x.cost:0),0)),
-()=>j.history.map(h=>'<p>'+esc(h)+'</p>').join('')||'처리 내역 없음',()=>connect(j)+(j.phase=='release'?B('통관 진행 조회','visit(1,"'+j.ref+'")'):'')+faq(j),()=>bookingPage(j),
+()=>(j.phase==='done'?receiptHTML(j):'')+(j.history.map(h=>'<p>'+esc(h)+'</p>').join('')||'처리 내역 없음'),()=>connect(j)+(j.phase=='release'?B('통관 진행 조회','visit(1,"'+j.ref+'")'):'')+faq(j),()=>bookingPage(j),
 ()=>table(['REF','거래처','House','EDI','정산'],S.jobs.map(x=>[B(x.ref,'selected.erp="'+x.ref+'";menuTab(6)'),x.client,x.houseLink||'—',x.edi?'접수':'대기',x.phase=='done'?'완료':'진행 중']))]
 return workbench(j,t,labels,pages[t]())
 }

@@ -24,6 +24,7 @@ function matches(v,target){
 function validate(j,step){
  let errors=rules(j,step).filter(([k,l,v])=>!matches(j.entry[k],v))
  if(errors.length){
+  problemAt(j,step)
   if(step=='manifest'){j.ready=false;ediRecord(j,'자료 확인 · '+errors.map(r=>r[1]).join(', '));refresh()}
   const el=$('[data-work="'+step+'"]')
   el?.querySelectorAll?.('label').forEach((l,i)=>l.classList.toggle('incorrect',errors.some(r=>r[0]==rules(j,step)[i][0])))
@@ -31,7 +32,7 @@ function validate(j,step){
   toast(errors.map(r=>r[1]).join(' · ')+' 항목을 원본과 대조하세요.')
   return false
  }
- return true
+ corrected(j,step);return true
 }
 function fields(j,step){
  return '<div class="manual" data-work="'+step+'">'+rules(j,step).map(([k,l])=>input(j,k,l).replace('oninput="','maxlength="100" oninput="this.parentNode.classList.remove(&quot;incorrect&quot;);')).join('')+'</div>'
@@ -112,10 +113,10 @@ function dispatchRoad(ref){
  let p=roadPlan(j)
  if(typeof p=='string')return toast(p)
  if(!slots(j).includes(p.slot))return toast('가능한 상차 시간을 다시 골라주세요.')
- if(!matches(j.entry.from,p.from)||!matches(j.entry.to,p.to))return toast('상차지와 하차지를 운송 지시와 대조하세요.')
+ if(!matches(j.entry.from,p.from)||!matches(j.entry.to,p.to))return problemAt(j,'address','상차지와 하차지를 운송 지시와 대조하세요.')
  let start=truckSlots(j)[slots(j).indexOf(p.slot)],problem=roadConflict(j,p,start)
  if(problem)return toast(problem)
- let offset=start-now()
+ corrected(j,'address');let offset=start-now()
  let id=(j.imp?'DOOR-':'PU-')+j.ref
  let text=[id+'　'+(j.bkg||j.house),p.from+' → '+p.to,p.vendor+'　'+p.car+' × '+p.count,p.slot+' 상차 → '+stamp(start+p.minutes)+' 도착','KRW '+num(p.amount),p.remark].join('\n')
  j.road={...p,id,text,start,end:start+p.minutes}
