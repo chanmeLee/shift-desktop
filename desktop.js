@@ -34,7 +34,7 @@ function finish(){if(confirm('남은 업무는 다음 근무일로 이월됩니�
 function endDay(){playing=false;shutDown()}
 function summaryDay(){let cards=(S.completedQueue||[]).map(ref=>receiptHTML(job(ref))).join('');S.completedQueue=[];save();dialog(cards+'<h2>DAY '+S.day+' · 근무 종료</h2><p>진행 중 '+active().length+'건　누적 정산 '+S.jobs.filter(j=>j.phase=='done').length+'건\n예약된 회신은 다음 근무일에 이어집니다.</p>'+B('다음 날 출근','dismiss();resume()','primary')+' '+B('시작 화면','dismiss();intro()'))}
 $('#modal').onclose=()=>{if(S?.closed&&!playing&&($('.bar')||$('.bye')))intro()}
-function clock(){if(!$('.clock'))return;updatePresence()
+function clock(){if(!$('.clock'))return;updatePresence();refreshRoadTimes()
 $('.clock').innerHTML='DAY '+S.day+'　'+pad(9+Math.floor(S.min/60))+':'+pad(S.min%60)+'<br>'+dayDate(S.day)
 $('.pause').textContent=rate?'Ⅱ':'▶';$('.speed').textContent=S.speed+'×'
 for(let k of ['mail','chat']){let n=k=='mail'?S.mail.filter(x=>!x.read).length:+S.unread;$('#badge'+k).innerHTML=n?'<b class="badge">'+n+'</b>':''}}

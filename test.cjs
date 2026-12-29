@@ -140,4 +140,16 @@ console.log('office interactions and multiple valid routes OK')
  settle(x);settle(x);assert.equal(S.completedQueue.length,1)
  console.log('Four slots, legacy recovery, completed receipts, corrections and deadlines OK')
 }
+{
+ start('SI','QA');S.day=3;S.min=275
+ let j=S.jobs[0];j.phase='delivery';j.kg=1440;j.cbm=6.48;j.windowAgreed='morning'
+ Object.assign(j.entry,{vehicle:'2.5톤 윙바디',vendor:'우리특송',units:'1',slot:'01/06수 14:00'})
+ assert.deepEqual(roadTimes(j).map(stamp),['01/07목 09:10','01/07목 09:40','01/07목 10:30'])
+ assert(!roadOptions(j).includes('14:00'));assert(roadSummary(j).includes('09:55'))
+ j.entry.vendor='한빛물류';assert(!roadOptions(j).includes('10:30'))
+ j.windowAgreed='afternoon';assert(roadOptions(j).includes('10:30 → 12:00'))
+ j.entry.slot='01/06수 14:00';assert(roadSummary(j).includes('15:30'))
+ S.min=291;assert(!roadTimes(j).map(stamp).includes(j.entry.slot))
+ console.log('Dispatch time filtering, noon boundary, expired selection OK')
+}
 `)

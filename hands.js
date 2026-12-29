@@ -88,31 +88,69 @@ function roadPlan(j){
  let amount=count*(car[3]+vendor[2])
  return {from,to,car:car[0],vendor:vendor[0],count,amount,minutes:vendor[1],slot:e.slot,remark:e.roadNote||''}
 }
+function roadTimes(j,p=roadPlan(j)){
+ if(typeof p==='string')return []
+ return truckSlots(j).filter(t=>!roadConflict(j,p,t))
+}
+function roadOptions(j){
+ const p=roadPlan(j)
+ if(typeof p==='string')return '<option value="">차량 정보 먼저 선택</option>'
+ const times=roadTimes(j,p)
+ const missing=p.slot&&!times.some(t=>stamp(t)===p.slot)
+ let label=!times.length?'가능한 시각 없음':missing?'다시 선택':'선택'
+ return '<option value="">'+label+'</option>'+times.map(t=>{
+  const value=stamp(t)
+  return '<option value="'+value+'" '+(p.slot===value?'selected':'')+'>'+value+' → '+stamp(t+p.minutes).slice(-5)+'</option>'
+ }).join('')
+}
+function roadChooser(j){
+ const label=j.windowAgreed==='morning'?'오전 입고 · 12시 전':j.windowAgreed==='afternoon'?'오후 입고 · 12시부터':j.imp?'배송 시간 미지정':'반입 마감 '+stamp(cutoff(j))
+ return '<label style="grid-column:1/-1;display:grid;gap:5px">상차 → 도착 예정　·　'+label+'<select style="width:100%;max-width:360px" data-road-time="'+j.ref+'" onchange="job(&quot;'+j.ref+'&quot;).entry.slot=this.value;save();roadTotal(&quot;'+j.ref+'&quot;);syncRoad(this)">'+roadOptions(j)+'</select></label>'
+}
+function refreshRoadTimes(ref){
+ document.querySelectorAll('[data-road-time]').forEach(el=>{
+  let id=el.dataset.roadTime
+  if(ref&&id!==ref)return
+  let j=S.jobs.find(x=>x.ref===id)
+  if(!j||j.road||!j.imp&&!j.trip)return
+  let html=roadOptions(j)
+  if(el.dataset.rendered!==html){
+   el.innerHTML=html;el.dataset.rendered=html
+   let out=el.closest('.body')?.querySelector('[data-total]')
+   if(out)out.textContent=roadSummary(j)
+  }
+ })
+}
 function roadSummary(j){
- let p=roadPlan(j)
- let t=truckSlots(j)[slots(j).indexOf(p.slot)]
- return typeof p=='string'?p:roadConflict(j,p,t)||'도착 '+stamp(t+p.minutes)+' · '+'배차비 ₩ '+num(p.amount)+'　·　운행 '+p.minutes+'분　·　배차 반영 후 이익 ₩ '+num(j.sale-j.cost-p.amount)
+ let plan=roadPlan(j)
+ if(typeof plan==='string')return plan
+ let available=roadTimes(j,plan)
+ if(!available.length)return j.imp?'약속 시간에 도착 가능한 차량이 없어요. 운송사나 차종을 변경하세요.':'마감 전 도착 가능한 시간이 없어요. 운송사나 부킹 일정을 확인하세요.'
+ if(!available.some(t=>stamp(t)===plan.slot))return (plan.slot?'기존 시각은 현재 조건과 맞지 않아요. ':'')+'가장 빠른 상차 '+stamp(available[0])+' → 도착 '+stamp(available[0]+plan.minutes)+' · 목록에서 선택하세요.'
+
+ let p=plan,t=available.find(t=>stamp(t)===plan.slot)
+ return '도착 '+stamp(t+p.minutes)+' · '+'배차비 ₩ '+num(p.amount)+'　·　운행 '+p.minutes+'분　·　배차 반영 후 이익 ₩ '+num(j.sale-j.cost-p.amount)
 }
 function syncRoad(el){
  const area=el.closest('.win')
  if(area?.id=='web'&&selected.erp==selected.web)draw('erp')
  if(area?.id=='erp'&&selected.web==selected.erp)draw('web')
 }
-function roadTotal(ref){document.querySelectorAll('[data-total="'+ref+'"]').forEach(el=>el.textContent=roadSummary(job(ref)))}
+function roadTotal(ref){refreshRoadTimes(ref);document.querySelectorAll('[data-total="'+ref+'"]').forEach(el=>el.textContent=roadSummary(job(ref)))}
 function roadSite(j){
  if(j.road)return '<h3>'+j.road.id+'　'+roadStatus(j)+'</h3><div class="paper">'+esc(j.road.text)+'</div>'+(j.phase=='empty'?B('공컨테이너 반납','visit(4)'):!j.imp?B('터미널 열기','visit(4,"'+j.ref+'")'):'')
  if(j.pickup)return esc(j.pickup.id+' · '+j.pickup.vendor+' · '+j.pickup.slot)
  if(j.truck)return '배송 배차 완료'
  if(j.wait||(j.imp?j.phase!='delivery':!j.bkg||j.phase!='docs'))return j.imp?'인도 승인 후 배차할 수 있습니다.':'부킹 확정 후 배차할 수 있습니다.'
  const [from,to]=stops(j)
- return '<h3>'+(j.imp?'수입 배송':'수출 픽업')+' 배차 요청서</h3><div class="source">'+from+' → '+to+'　 /　'+j.kg+' kg　'+j.cbm+' CBM'+(j.container?'　'+j.container:'')+(j.imp?(j.windowAgreed?' · 도착 조건 '+(j.windowAgreed=='morning'?'오전':'오후'):' · 메일로 납품 시간 협의 가능'):'<br>반입 마감　'+stamp(cutoff(j)))+'</div>'+table(['차종','한도 KG','CBM','대당 기본료'],fleet.map(v=>[v[0],v[1],v[2],num(v[3])]))+'<small>'+vendors.map(v=>v[0]+' '+v[1]+'분 +₩'+num(v[2])).join('　')+'</small><div class="manual">'+roadField(j,'vendor','운송사',vendors.map(v=>v[0]))+roadField(j,'vehicle','차종',fleet.map(v=>v[0]))+roadField(j,'units','대수',['1','2','3','4','5'])+roadField(j,'slot','상차 시각',slots(j))+input(j,'from','상차지')+input(j,'to','하차지')+input(j,'roadNote','기사님 전달사항 (선택)')+'</div><p data-total="'+j.ref+'">'+roadSummary(j)+'</p>'+B('배차 요청서 발행','dispatchRoad("'+j.ref+'")','primary')
+ return '<h3>'+(j.imp?'수입 배송':'수출 픽업')+' 배차 요청서</h3><div class="source">'+from+' → '+to+'　 /　'+j.kg+' kg　'+j.cbm+' CBM'+(j.container?'　'+j.container:'')+(j.imp?(j.windowAgreed?' · 도착 조건 '+(j.windowAgreed=='morning'?'오전':'오후'):' · 메일로 납품 시간 협의 가능'):'<br>반입 마감　'+stamp(cutoff(j)))+'</div>'+table(['차종','한도 KG','CBM','대당 기본료'],fleet.map(v=>[v[0],v[1],v[2],num(v[3])]))+'<small>'+vendors.map(v=>v[0]+' '+v[1]+'분 +₩'+num(v[2])).join('　')+'</small><div class="manual">'+roadField(j,'vendor','운송사',vendors.map(v=>v[0]))+roadField(j,'vehicle','차종',fleet.map(v=>v[0]))+roadField(j,'units','대수',['1','2','3','4','5'])+roadChooser(j)+input(j,'from','상차지')+input(j,'to','하차지')+input(j,'roadNote','기사님 전달사항 (선택)')+'</div><p data-total="'+j.ref+'">'+roadSummary(j)+'</p>'+B('배차 요청서 발행','dispatchRoad("'+j.ref+'")','primary')
 }
 function dispatchRoad(ref){
  let j=S.jobs.find(x=>x.ref===ref)
  if(!j||j.wait||j.road||j.pickup||j.truck||(j.imp?j.phase!='delivery':j.phase!='docs'||!j.bkg))return
  let p=roadPlan(j)
  if(typeof p=='string')return toast(p)
- if(!slots(j).includes(p.slot))return toast('가능한 상차 시간을 다시 골라주세요.')
+ if(!roadTimes(j,p).some(t=>stamp(t)===p.slot)){roadTotal(ref);return toast(roadSummary(j))}
  if(!matches(j.entry.from,p.from)||!matches(j.entry.to,p.to))return problemAt(j,'address','상차지와 하차지를 운송 지시와 대조하세요.')
  let start=truckSlots(j)[slots(j).indexOf(p.slot)],problem=roadConflict(j,p,start)
  if(problem)return toast(problem)
